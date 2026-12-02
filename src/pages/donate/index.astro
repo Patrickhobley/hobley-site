@@ -1,0 +1,338 @@
+---
+import Base from '../../layouts/Base.astro';
+import { MAX_MESSAGE, MAX_NAME, donationEnv, paypalReady } from '../../lib/donations';
+
+export const prerender = false;
+
+const env = donationEnv(Astro.locals);
+const ready = paypalReady(env);
+const clientId = ready ? env.PAYPAL_CLIENT_ID : '';
+const presets = [3, 5, 10, 20];
+---
+
+<Base title="Donate" description="Support Patrick Hobley's photography and video work.">
+	<div class="donate-page">
+		<header class="donate-head">
+			<h1>Donate</h1>
+			<p>Every bit helps keep the cameras rolling. Thank you!</p>
+			<div class="stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+		</header>
+
+		{
+			ready ? (
+				<form class="donate-card" id="donate-form" data-client-id={clientId} novalidate>
+					<fieldset class="amounts">
+						<legend>Amount</legend>
+						<div class="amount-row">
+							{presets.map((p, i) => (
+								<label class="amount-pill">
+									<input type="radio" name="preset" value={p} checked={i === 1} />
+									<span>£{p}</span>
+								</label>
+							))}
+							<label class="amount-pill">
+								<input type="radio" name="preset" value="other" />
+								<span>Other</span>
+							</label>
+						</div>
+						<label class="other-amount" hidden>
+							<span class="sr-only">Your amount in pounds</span>
+							<span class="pound" aria-hidden="true">£</span>
+							<input type="number" name="other" min="1" max="1000" step="0.01" inputmode="decimal" placeholder="Amount" />
+						</label>
+					</fieldset>
+
+					<label class="field">
+						<span>Your name <em>(optional)</em></span>
+						<input type="text" name="name" maxlength={MAX_NAME} autocomplete="nickname" placeholder="Shown and read out on stream" />
+					</label>
+
+					<label class="field">
+						<span>Message <em>(optional)</em></span>
+						<textarea name="message" rows="3" maxlength={MAX_MESSAGE} placeholder="Say something nice"></textarea>
+						<small class="count"><span id="count">0</span>/{MAX_MESSAGE}</small>
+					</label>
+
+					<p class="note">Your name, amount and message may be shown and read out live on stream. Links are removed.</p>
+
+					<div id="paypal-buttons" class="paypal-slot" aria-live="polite">
+						<p class="loading">Loading PayPal…</p>
+					</div>
+					<p class="status" id="status" role="status"></p>
+				</form>
+			) : (
+				<div class="donate-card">
+					<p>Card and PayPal donations are coming soon. For now you can donate through PayPal.me:</p>
+					<a class="link-button featured" href="https://paypal.com/paypalme/hobley" target="_blank" rel="noopener noreferrer">
+						Donate with PayPal
+					</a>
+				</div>
+			)
+		}
+
+		<div class="donate-card thanks" id="thanks" hidden>
+			<h2>Thank you!</h2>
+			<p>Your donation went through. Keep an eye on the stream.</p>
+			<a class="link-button" href="/">Back to hobley.me</a>
+		</div>
+	</div>
+</Base>
+
+<style>
+	.donate-page {
+		width: min(100% - 2 * var(--gutter), 34rem);
+		margin: 0 auto;
+		padding-block: 2.5rem 4rem;
+		position: relative;
+		z-index: 1;
+	}
+	.donate-head {
+		text-align: center;
+		margin-bottom: 1.75rem;
+	}
+	.donate-head h1 {
+		font-family: var(--display);
+		font-weight: 400;
+		font-size: clamp(2.6rem, 9vw, 3.6rem);
+		line-height: 1;
+		margin: 0 0 0.5rem;
+		color: var(--accent);
+		text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.35);
+	}
+	.donate-head p {
+		margin: 0 0 1rem;
+		color: var(--mute);
+	}
+	.stripes {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		width: 9rem;
+		margin: 0 auto;
+	}
+	.stripes span {
+		height: 6px;
+		border-radius: 3px;
+		background: var(--stripe-1);
+	}
+	.stripes span:nth-child(2) {
+		background: var(--stripe-2);
+	}
+	.stripes span:nth-child(3) {
+		background: var(--stripe-3);
+	}
+	.donate-card {
+		background: var(--paper);
+		color: var(--ink-on-paper);
+		border-radius: 10px;
+		padding: clamp(1.25rem, 5vw, 2rem);
+		box-shadow: 7px 7px 0 rgba(0, 0, 0, 0.32);
+		display: grid;
+		gap: 1.1rem;
+	}
+	.donate-card[hidden] {
+		display: none;
+	}
+	.thanks h2 {
+		font-family: var(--display);
+		font-weight: 400;
+		margin: 0;
+		font-size: 2rem;
+	}
+	.thanks p {
+		margin: 0;
+	}
+	fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+	}
+	legend,
+	.field > span {
+		font-weight: 800;
+		margin-bottom: 0.4rem;
+		display: block;
+	}
+	.field em {
+		font-weight: 400;
+		font-style: normal;
+		opacity: 0.65;
+	}
+	.amount-row {
+		display: grid;
+		grid-template-columns: repeat(5, 1fr);
+		gap: 0.5rem;
+	}
+	.amount-pill input {
+		position: absolute;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.amount-pill span {
+		display: block;
+		text-align: center;
+		padding: 0.6rem 0.25rem;
+		border: 2px solid var(--ink-on-paper);
+		border-radius: 8px;
+		font-weight: 800;
+		cursor: pointer;
+		transition: background 0.15s, transform 0.15s;
+	}
+	.amount-pill input:checked + span {
+		background: var(--accent);
+		box-shadow: 3px 3px 0 var(--ink-on-paper);
+		transform: translate(-2px, -2px);
+	}
+	.amount-pill input:focus-visible + span {
+		outline: 3px solid var(--stripe-2);
+		outline-offset: 2px;
+	}
+	.other-amount {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.6rem;
+	}
+	.other-amount[hidden] {
+		display: none;
+	}
+	.pound {
+		font-weight: 800;
+		font-size: 1.3rem;
+	}
+	input[type='text'],
+	input[type='number'],
+	textarea {
+		width: 100%;
+		font: inherit;
+		font-size: 1rem;
+		padding: 0.65rem 0.8rem;
+		border: 2px solid var(--ink-on-paper);
+		border-radius: 8px;
+		background: #fffdf6;
+		color: var(--ink-on-paper);
+	}
+	textarea {
+		resize: vertical;
+	}
+	.count {
+		display: block;
+		text-align: right;
+		opacity: 0.6;
+		font-size: 0.85rem;
+	}
+	.note {
+		margin: 0;
+		font-size: 0.9rem;
+		opacity: 0.75;
+	}
+	.paypal-slot {
+		min-height: 3rem;
+	}
+	.loading {
+		margin: 0;
+		opacity: 0.6;
+	}
+	.status {
+		margin: 0;
+		font-weight: 700;
+		color: var(--stripe-3);
+	}
+	.status:empty {
+		display: none;
+	}
+	.sr-only {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip: rect(0 0 0 0);
+		white-space: nowrap;
+	}
+	@media (max-width: 26rem) {
+		.amount-row {
+			grid-template-columns: repeat(3, 1fr);
+		}
+	}
+</style>
+
+<script>
+	const form = document.getElementById('donate-form') as HTMLFormElement | null;
+	if (form) {
+		const statusEl = document.getElementById('status')!;
+		const slot = document.getElementById('paypal-buttons')!;
+		const otherWrap = form.querySelector<HTMLElement>('.other-amount')!;
+		const otherInput = form.querySelector<HTMLInputElement>('input[name="other"]')!;
+		const message = form.querySelector<HTMLTextAreaElement>('textarea[name="message"]')!;
+		const count = document.getElementById('count')!;
+		const say = (text: string) => (statusEl.textContent = text);
+
+		form.addEventListener('change', () => {
+			const pick = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement)?.value;
+			otherWrap.hidden = pick !== 'other';
+			if (pick === 'other') otherInput.focus();
+		});
+		message.addEventListener('input', () => (count.textContent = String(message.value.length)));
+		form.addEventListener('submit', (e) => e.preventDefault());
+
+		const amount = () => {
+			const pick = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement)?.value;
+			const n = Number(pick === 'other' ? otherInput.value : pick);
+			return Number.isFinite(n) && n >= 1 && n <= 1000 ? n.toFixed(2) : null;
+		};
+
+		const post = async (url: string, data: unknown) => {
+			const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+			const out = await res.json().catch(() => ({}));
+			return { ok: res.ok, status: res.status, ...out };
+		};
+
+		const sdk = document.createElement('script');
+		sdk.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(form.dataset.clientId || '')}&currency=GBP&intent=capture&components=buttons&disable-funding=paylater,credit`;
+		sdk.onerror = () => (slot.innerHTML = '<p class="loading">PayPal could not load. Turn off any ad blocker and refresh.</p>');
+		sdk.onload = () => {
+			slot.innerHTML = '';
+			const paypal = (window as any).paypal;
+			paypal
+				.Buttons({
+					style: { layout: 'vertical', shape: 'rect', color: 'gold', label: 'donate', height: 48 },
+					onClick: (_data: unknown, actions: any) => {
+						say('');
+						if (!amount()) {
+							say('Enter an amount between £1 and £1,000.');
+							return actions.reject();
+						}
+						return actions.resolve();
+					},
+					createOrder: async () => {
+						const fd = new FormData(form);
+						const out = await post('/api/donate/create', { amount: amount(), name: fd.get('name'), message: fd.get('message') });
+						if (!out.ok) {
+							say(out.error || 'Something went wrong.');
+							throw new Error(out.error);
+						}
+						return out.id;
+					},
+					onApprove: async (data: { orderID: string }, actions: any) => {
+						say('Finishing up…');
+						const out = await post('/api/donate/capture', { id: data.orderID });
+						if (out.ok) {
+							form.hidden = true;
+							document.getElementById('thanks')!.hidden = false;
+							window.scrollTo({ top: 0, behavior: 'smooth' });
+							return;
+						}
+						if (out.issue === 'INSTRUMENT_DECLINED') {
+							say('That payment method was declined. Please try another.');
+							return actions.restart();
+						}
+						say(out.error || 'The payment did not go through.');
+					},
+					onCancel: () => say('Payment cancelled. No money was taken.'),
+					onError: () => say((statusEl.textContent || '') ? statusEl.textContent! : 'PayPal hit a problem. Please try again.'),
+				})
+				.render('#paypal-buttons');
+		};
+		document.head.appendChild(sdk);
+	}
+</script>

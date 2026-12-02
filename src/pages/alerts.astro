@@ -1,0 +1,307 @@
+---
+// OBS browser source: https://hobley.me/alerts?key=YOUR_ALERT_KEY
+// Options: &voice=athena (helios, athena, angus, asteria, orion, luna, zeus, stella)  &volume=0.8  &chime=0
+// Test panel (open in a normal browser, not OBS): https://hobley.me/alerts?key=YOUR_ALERT_KEY&controls=1
+---
+
+<!doctype html>
+<html lang="en-GB">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>Donation alerts | hobley.me</title>
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Karla:wght@400..800&display=swap" />
+	</head>
+	<body>
+		<div class="stage">
+			<div class="alert" id="alert" aria-live="assertive">
+				<div class="stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+				<p class="who"><span id="a-name"></span> donated</p>
+				<p class="amount" id="a-amount"></p>
+				<p class="message" id="a-message"></p>
+			</div>
+		</div>
+
+		<div class="panel" id="panel" hidden>
+			<h1>Donation alerts</h1>
+			<p id="p-text"></p>
+			<div class="buttons" id="p-buttons" hidden>
+				<button type="button" data-action="test">Send test alert</button>
+				<button type="button" data-action="replay">Replay last donation</button>
+			</div>
+			<p class="p-status" id="p-status" role="status"></p>
+		</div>
+
+		<style is:global>
+			:root {
+				--paper: #f4efe2;
+				--ink: #1d1b10;
+				--accent: #f2b632;
+				--wall: #163f3a;
+			}
+			html,
+			body {
+				margin: 0;
+				background: transparent;
+				font-family: 'Karla', 'Helvetica Neue', Arial, sans-serif;
+				overflow: hidden;
+			}
+			.stage {
+				position: fixed;
+				inset: 0;
+				display: grid;
+				place-items: center;
+				pointer-events: none;
+			}
+			.alert {
+				width: min(90vw, 640px);
+				background: var(--paper);
+				color: var(--ink);
+				border: 4px solid var(--ink);
+				border-radius: 16px;
+				box-shadow: 10px 10px 0 rgba(0, 0, 0, 0.45);
+				padding: 26px 34px 30px;
+				text-align: center;
+				opacity: 0;
+				transform: translateY(40px) scale(0.85) rotate(-2deg);
+				transition: opacity 0.35s, transform 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+			}
+			.alert.show {
+				opacity: 1;
+				transform: none;
+			}
+			.alert.show .amount {
+				animation: pop 0.6s 0.25s both cubic-bezier(0.2, 1.8, 0.4, 1);
+			}
+			@keyframes pop {
+				from {
+					transform: scale(0.3);
+				}
+			}
+			.stripes {
+				display: flex;
+				flex-direction: column;
+				gap: 5px;
+				width: 150px;
+				margin: 0 auto 14px;
+			}
+			.stripes span {
+				height: 8px;
+				border-radius: 4px;
+				background: #f2b632;
+			}
+			.stripes span:nth-child(2) {
+				background: #e8742c;
+			}
+			.stripes span:nth-child(3) {
+				background: #c8412b;
+			}
+			.who {
+				margin: 0;
+				font-size: 30px;
+				font-weight: 800;
+			}
+			.amount {
+				margin: 4px 0 6px;
+				font-family: 'Caprasimo', 'Cooper Black', Georgia, serif;
+				font-size: 84px;
+				line-height: 1;
+				color: var(--accent);
+				-webkit-text-stroke: 3px var(--ink);
+				paint-order: stroke fill;
+				text-shadow: 5px 5px 0 var(--ink);
+			}
+			.message {
+				margin: 10px 0 0;
+				font-size: 26px;
+				line-height: 1.35;
+				overflow-wrap: anywhere;
+			}
+			.message:empty {
+				display: none;
+			}
+			.panel {
+				position: fixed;
+				left: 50%;
+				top: 24px;
+				transform: translateX(-50%);
+				width: min(92vw, 520px);
+				background: var(--wall);
+				color: var(--paper);
+				border-radius: 12px;
+				padding: 20px 24px;
+				font-size: 17px;
+				box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.4);
+			}
+			.panel h1 {
+				margin: 0 0 8px;
+				font-family: 'Caprasimo', Georgia, serif;
+				font-weight: 400;
+				color: var(--accent);
+			}
+			.panel code {
+				background: rgba(0, 0, 0, 0.3);
+				padding: 1px 5px;
+				border-radius: 4px;
+				overflow-wrap: anywhere;
+			}
+			.buttons {
+				display: flex;
+				gap: 10px;
+				flex-wrap: wrap;
+			}
+			.buttons[hidden] {
+				display: none;
+			}
+			.panel button {
+				font: inherit;
+				font-weight: 800;
+				padding: 10px 16px;
+				border: 0;
+				border-radius: 8px;
+				background: var(--accent);
+				color: var(--ink);
+				cursor: pointer;
+				box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.4);
+			}
+			.p-status {
+				min-height: 1.4em;
+				margin: 10px 0 0;
+			}
+		</style>
+
+		<script>
+			const params = new URLSearchParams(location.search);
+			const key = params.get('key') || '';
+			const voice = params.get('voice') || 'helios';
+			const volume = Math.min(1, Math.max(0, Number(params.get('volume') ?? 1)));
+			const chimeOn = params.get('chime') !== '0';
+			const controls = params.get('controls') === '1';
+
+			const $ = (id: string) => document.getElementById(id)!;
+			const api = (path = '') => `/api/alerts${path}?key=${encodeURIComponent(key)}`;
+			const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+			function showPanel(html: string, withButtons = false) {
+				$('panel').hidden = false;
+				$('p-text').innerHTML = html;
+				$('p-buttons').hidden = !withButtons;
+			}
+
+			// Short retro two-note chime made in the browser, so there is no sound file to host.
+			let audioCtx: AudioContext | null = null;
+			function chime() {
+				if (!chimeOn) return Promise.resolve();
+				try {
+					audioCtx ||= new AudioContext();
+					const t = audioCtx.currentTime;
+					[659.25, 987.77, 1318.5].forEach((freq, i) => {
+						const osc = audioCtx!.createOscillator();
+						const gain = audioCtx!.createGain();
+						osc.type = 'square';
+						osc.frequency.value = freq;
+						gain.gain.setValueAtTime(0, t + i * 0.12);
+						gain.gain.linearRampToValueAtTime(0.12 * volume, t + i * 0.12 + 0.01);
+						gain.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.12 + 0.35);
+						osc.connect(gain).connect(audioCtx!.destination);
+						osc.start(t + i * 0.12);
+						osc.stop(t + i * 0.12 + 0.4);
+					});
+				} catch {}
+				return sleep(650);
+			}
+
+			// Plays the server-made voice; falls back to the browser's own voice if that fails.
+			function speak(d: any): Promise<void> {
+				return new Promise((resolve) => {
+					let finished = false;
+					const done = () => {
+						if (!finished) {
+							finished = true;
+							resolve();
+						}
+					};
+					setTimeout(done, 30000); // never get stuck
+					const audio = new Audio(`${api('/speech')}&id=${encodeURIComponent(d.id)}&voice=${encodeURIComponent(voice)}`);
+					audio.volume = volume;
+					audio.onended = done;
+					let fell = false;
+					const fallback = () => {
+						if (fell) return;
+						fell = true;
+						fallbackVoice(d).then(done);
+					};
+					audio.onerror = fallback;
+					audio.play().catch(fallback);
+				});
+			}
+
+			function fallbackVoice(d: any): Promise<void> {
+				return new Promise((resolve) => {
+					if (!('speechSynthesis' in window)) return setTimeout(resolve, 4000);
+					const u = new SpeechSynthesisUtterance(`${d.name} donated ${d.display}. ${d.message || ''}`);
+					u.lang = 'en-GB';
+					u.volume = volume;
+					u.onend = () => resolve();
+					u.onerror = () => resolve();
+					speechSynthesis.speak(u);
+				});
+			}
+
+			async function play(d: any) {
+				$('a-name').textContent = d.name;
+				$('a-amount').textContent = d.display;
+				$('a-message').textContent = d.message || '';
+				const started = Date.now();
+				$('alert').classList.add('show');
+				await chime();
+				await speak(d);
+				const shown = Date.now() - started;
+				await sleep(Math.max(1500, 7000 - shown)); // on screen for at least 7 seconds
+				$('alert').classList.remove('show');
+				await sleep(600);
+			}
+
+			async function loop() {
+				for (;;) {
+					try {
+						const res = await fetch(api(), { cache: 'no-store' });
+						const out = await res.json();
+						if (!res.ok) {
+							showPanel(out.error || 'Alerts are not working.');
+							await sleep(15000);
+							continue;
+						}
+						$('panel').hidden = true;
+						if (out.next) {
+							// Mark it first so it can't be read twice if OBS reloads mid-alert
+							await fetch(api(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'done', id: out.next.id }) });
+							await play(out.next);
+							continue;
+						}
+					} catch {}
+					await sleep(4000);
+				}
+			}
+
+			if (!key) {
+				showPanel('Add your key to the link: <code>/alerts?key=YOUR_ALERT_KEY</code>. The key is the <code>ALERT_KEY</code> secret you set in Cloudflare.');
+			} else if (controls) {
+				showPanel('Use these buttons to test. The alert plays in OBS (keep this page open in a normal browser, not as a source).', true);
+				$('p-buttons').addEventListener('click', async (e) => {
+					const action = (e.target as HTMLElement).closest('button')?.dataset.action;
+					if (!action) return;
+					$('p-status').textContent = 'Sending…';
+					const res = await fetch(api(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+					const out = await res.json().catch(() => ({}));
+					$('p-status').textContent = res.ok ? 'Queued. It will pop up in OBS within a few seconds.' : out.error || 'Failed.';
+				});
+			} else {
+				loop();
+			}
+		</script>
+	</body>
+</html>

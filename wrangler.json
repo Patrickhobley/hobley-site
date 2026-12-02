@@ -28,6 +28,9 @@
 			"custom_domain": true
 		}
 	],
+	"ai": {
+		"binding": "AI"
+	},
 	"kv_namespaces": [
 		{
 			"binding": "MEDIA",
