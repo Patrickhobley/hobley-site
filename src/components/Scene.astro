@@ -1,4 +1,5 @@
 ---
+import XmasTree from './XmasTree.astro';
 // A 3D photo-lab backdrop made from CSS only: striped sun, gridded floor rushing
 // toward you, and photo prints floating at different depths. It sits behind the page.
 interface Props {
@@ -69,6 +70,7 @@ const prints = [
 			{near.map((b) => <i style={`--l:${b.l}vw;--w:${b.w}vw;--h:${b.h}vh;--win:${b.c}`} />)}
 		</div>
 		<div class="car"><i></i><i></i></div>
+		<div class="big-tree lit"><XmasTree /></div>
 		<div class="floor"><div class="grid"></div></div>
 		<svg class="palm palm-l" viewBox="0 0 200 320" aria-hidden="true"><use href="#palm" /></svg>
 		<svg class="palm palm-r" viewBox="0 0 200 320" aria-hidden="true"><use href="#palm" /></svg>
@@ -88,6 +90,7 @@ const prints = [
 		</div>
 	</div>
 	<div class="vignette"></div>
+	<div class="hearth"></div>
 	<div class="snow snow-far"></div>
 	<div class="snow snow-near"></div>
 </div>
@@ -361,13 +364,56 @@ const prints = [
 	}
 	.aurora,
 	.forest,
-	.snow {
+	.snow,
+	.big-tree,
+	.hearth {
 		display: none;
 	}
 	:global(html[data-theme='winter']) .aurora,
 	:global(html[data-theme='winter']) .forest,
-	:global(html[data-theme='winter']) .snow {
+	:global(html[data-theme='winter']) .snow,
+	:global(html[data-theme='winter']) .big-tree,
+	:global(html[data-theme='winter']) .hearth {
 		display: block;
+	}
+	/* A big lit Christmas tree standing on the horizon */
+	.big-tree {
+		position: absolute;
+		right: max(1rem, 6vw);
+		top: 58vh;
+		height: min(52vh, 32rem);
+		aspect-ratio: 2 / 3;
+		translate: calc(var(--mx) * 22px) -96%;
+		z-index: 3;
+		filter: drop-shadow(0 0 2.5rem rgba(255, 190, 90, 0.35));
+	}
+	.big-tree :global(svg) {
+		height: 100%;
+		width: 100%;
+	}
+	@media (max-width: 40rem) {
+		.big-tree {
+			height: 30vh;
+			right: -1rem;
+			opacity: 0.85;
+		}
+	}
+	/* Warm fireside glow rising from the bottom of the page */
+	.hearth {
+		position: absolute;
+		inset: auto -10% 0 -10%;
+		height: 45vh;
+		background:
+			radial-gradient(ellipse 60% 100% at 30% 100%, rgba(255, 120, 30, 0.35), transparent 70%),
+			radial-gradient(ellipse 55% 90% at 75% 100%, rgba(255, 170, 60, 0.3), transparent 70%);
+		animation: hearth 2.6s ease-in-out infinite alternate;
+		mix-blend-mode: screen;
+	}
+	@keyframes hearth {
+		0% { opacity: 0.6; transform: scaleY(0.96); }
+		35% { opacity: 0.9; }
+		60% { opacity: 0.7; transform: scaleY(1.03); }
+		100% { opacity: 1; transform: scaleY(1); }
 	}
 	/* The sun becomes a full moon with a soft halo */
 	:global(html[data-theme='winter']) .sun {
@@ -376,8 +422,8 @@ const prints = [
 		width: min(30vmin, 15rem);
 		top: 30vh;
 		opacity: 0.95;
-		background: radial-gradient(circle at 38% 36%, #ffffff 0%, #eef7ff 45%, #c9e2f7 100%);
-		box-shadow: 0 0 60px 18px rgba(207, 239, 255, 0.35), 0 0 160px 60px rgba(159, 227, 255, 0.15);
+		background: radial-gradient(circle at 38% 36%, #ffffff 0%, #fff7ea 45%, #f1dcc0 100%);
+		box-shadow: 0 0 60px 18px rgba(255, 236, 200, 0.35), 0 0 160px 60px rgba(255, 210, 122, 0.15);
 		filter: none;
 	}
 	/* Northern lights drifting across the sky */
@@ -389,8 +435,8 @@ const prints = [
 		height: 42vh;
 		background:
 			radial-gradient(ellipse 40% 60% at 25% 60%, rgba(94, 255, 196, 0.32), transparent 70%),
-			radial-gradient(ellipse 35% 50% at 60% 45%, rgba(120, 200, 255, 0.28), transparent 70%),
-			radial-gradient(ellipse 30% 55% at 85% 65%, rgba(170, 130, 255, 0.22), transparent 70%);
+			radial-gradient(ellipse 35% 50% at 60% 45%, rgba(255, 210, 122, 0.22), transparent 70%),
+			radial-gradient(ellipse 30% 55% at 85% 65%, rgba(255, 90, 110, 0.22), transparent 70%);
 		filter: blur(30px);
 		transform: translateZ(-200px) skewY(-4deg);
 		animation: aurora 18s ease-in-out infinite alternate;
@@ -415,14 +461,14 @@ const prints = [
 		translate: 0 -97%;
 	}
 	.forest.far {
-		color: #10284a;
+		color: #0d3b24;
 		opacity: 0.85;
 		transform: translateZ(10px) translateX(calc(var(--mx) * -7px));
 	}
 	.forest.near {
-		color: #071426;
+		color: #062014;
 		transform: translateZ(30px) translateX(calc(var(--mx) * -16px));
-		filter: drop-shadow(0 0 0.8rem rgba(159, 227, 255, 0.25));
+		filter: drop-shadow(0 0 0.8rem rgba(255, 210, 122, 0.2));
 	}
 	/* Falling snow: two tiled layers drifting at different speeds */
 	.snow {
@@ -464,18 +510,19 @@ const prints = [
 	}
 	:global(html[data-theme='winter']) .tone-1 {
 		background:
-			radial-gradient(circle at 70% 30%, #ffffff 0 14%, transparent 15%),
-			linear-gradient(to bottom, #1e3f66 0 55%, #e8f6ff 55%);
+			radial-gradient(circle at 70% 30%, #ffd27a 0 14%, transparent 15%),
+			linear-gradient(to bottom, #8a1622 0 55%, #fff6ec 55%);
 	}
 	:global(html[data-theme='winter']) .tone-2 {
-		background: linear-gradient(135deg, #0d2240, #4f86b8 60%, #cfefff);
+		background: linear-gradient(135deg, #3a0710, #c8102e 60%, #ffd27a);
 	}
 	:global(html[data-theme='winter']) .tone-3 {
-		background: linear-gradient(to bottom, #9fe3ff 0 45%, #ffffff 45% 60%, #10284a 60%);
+		background: linear-gradient(to bottom, #1f7a3a 0 45%, #ffffff 45% 60%, #3a0710 60%);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.snow,
-		.aurora {
+		.aurora,
+		.hearth {
 			animation: none;
 		}
 	}

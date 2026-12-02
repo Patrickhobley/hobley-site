@@ -1,0 +1,119 @@
+---
+// A Christmas fir drawn in SVG, with fairy lights and a star. Add the class "lit" to a parent to switch the lights on.
+interface Props {
+	class?: string;
+}
+const { class: cls = '' } = Astro.props;
+
+const colours = ['#ff3b3b', '#ffd27a', '#ffffff', '#7dff9a', '#6ec8ff', '#ff8ad8'];
+// Lights in rows down the tree, spread across its width at each height.
+const bulbs: { x: number; y: number; c: string; d: number }[] = [];
+let k = 0;
+for (let y = 62; y <= 252; y += 19) {
+	const half = Math.min(84, (y - 34) * 0.42);
+	const n = Math.max(2, Math.round(half / 13));
+	const shift = (y / 19) % 2 ? 0.5 : 0;
+	for (let i = 0; i < n; i++) {
+		const t = (i + 0.5 + shift * 0.5) / n;
+		bulbs.push({ x: 100 - half * 0.85 + t * half * 1.7, y: y + Math.sin(i * 1.7) * 3, c: colours[k % colours.length], d: (k * 0.37) % 2.2 });
+		k++;
+	}
+}
+---
+
+<svg class:list={['xmas-tree', cls]} viewBox="0 0 200 300" aria-hidden="true">
+	<rect x="88" y="258" width="24" height="34" rx="3" fill="#4a2a17" />
+	<polygon points="100,26 152,112 48,112" fill="#0f5132" />
+	<polygon points="100,66 168,172 32,172" fill="#0d4a2d" />
+	<polygon points="100,118 182,242 18,242" fill="#0b4228" />
+	<polygon points="100,168 192,268 8,268" fill="#093a23" />
+	<g class="tinsel" fill="none" stroke="#ffd27a" stroke-width="2" stroke-linecap="round" opacity="0.7">
+		<path d="M64 100 Q100 116 140 96" />
+		<path d="M50 160 Q100 182 156 152" />
+		<path d="M34 228 Q100 252 168 220" />
+	</g>
+	<g class="bulbs">
+		{
+			bulbs.map((b) => (
+				<g class="bulb" style={`--c:${b.c};--d:${b.d}s`}>
+					<circle cx={b.x} cy={b.y} r="8" class="halo" />
+					<circle cx={b.x} cy={b.y} r="3.6" class="core" />
+				</g>
+			))
+		}
+	</g>
+	<g class="star">
+		<circle cx="100" cy="22" r="18" class="star-halo" />
+		<polygon points="100,4 105,17 119,17 108,25 112,39 100,30 88,39 92,25 81,17 95,17" />
+	</g>
+</svg>
+
+<style>
+	.xmas-tree {
+		display: block;
+		overflow: visible;
+	}
+	.core {
+		fill: var(--c);
+		opacity: 0.35;
+		transition: opacity 0.4s;
+	}
+	.halo {
+		fill: var(--c);
+		opacity: 0;
+		transition: opacity 0.4s;
+	}
+	.star polygon {
+		fill: #8a7440;
+		transition: fill 0.5s;
+	}
+	.star-halo {
+		fill: #ffd27a;
+		opacity: 0;
+		transition: opacity 0.5s;
+	}
+	/* Lights on */
+	:global(.lit) .core {
+		opacity: 1;
+	}
+	:global(.lit) .halo {
+		animation: twinkle 1.8s ease-in-out infinite;
+		animation-delay: var(--d);
+	}
+	:global(.lit) .star polygon {
+		fill: #ffd27a;
+	}
+	:global(.lit) .star-halo {
+		opacity: 0.45;
+		animation: star-glow 2.4s ease-in-out infinite;
+	}
+	/* Lights come on bulb by bulb */
+	:global(.lit) .bulb {
+		animation: switch-on 0.5s ease-out both;
+		animation-delay: calc(var(--d) * 0.35);
+	}
+	@keyframes switch-on {
+		from { opacity: 0.2; }
+	}
+	@keyframes twinkle {
+		0%, 100% { opacity: 0.15; }
+		50% { opacity: 0.6; }
+	}
+	@keyframes star-glow {
+		50% { opacity: 0.8; transform: scale(1.15); }
+	}
+	.star-halo {
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		:global(.lit) .halo,
+		:global(.lit) .star-halo,
+		:global(.lit) .bulb {
+			animation: none;
+		}
+		:global(.lit) .halo {
+			opacity: 0.35;
+		}
+	}
+</style>

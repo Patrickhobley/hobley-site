@@ -1,5 +1,7 @@
 ---
 // Short intro shown once per visit: stripes sweep across, the name pops in, then the screen lifts away.
+// Winter theme: a dark Christmas tree waits; pressing "Light the tree" lights it up and starts the music.
+import XmasTree from './XmasTree.astro';
 const word = 'hobley';
 ---
 
@@ -10,9 +12,10 @@ const word = 'hobley';
 		var seen = sessionStorage.getItem('hobley-intro');
 		if (seen) root.classList.add('seen');
 		else sessionStorage.setItem('hobley-intro', '1');
-		// Miami theme waits on the intro screen until someone presses start (that tap lets the music play).
+		// Miami and Winter wait on the intro screen until someone presses start (that tap lets the music play).
 		var calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		if (!seen && !calm && root.getAttribute('data-theme') === 'gta') {
+		var th = root.getAttribute('data-theme');
+		if (!seen && !calm && (th === 'gta' || th === 'winter')) {
 			root.classList.add('hold');
 			setTimeout(function () {
 				root.classList.remove('hold');
@@ -22,11 +25,12 @@ const word = 'hobley';
 </script>
 
 <div class="splash" aria-hidden="true">
+	<XmasTree class="splash-tree" />
 	<div class="splash-word">
 		{[...word].map((c, n) => <span class="sp-ch" style={`--n:${n}`}>{c}</span>)}
 	</div>
 	<div class="splash-bars"><span></span><span></span><span></span></div>
-	<button class="splash-start" type="button" tabindex="-1">Press start</button>
+	<button class="splash-start" type="button" tabindex="-1"><span class="st-default">Press start</span><span class="st-winter">Light the tree</span></button>
 </div>
 
 <style>
@@ -122,6 +126,78 @@ const word = 'hobley';
 	:global(html[data-theme='gta']:not(.seen)) .splash-start {
 		display: block;
 	}
+	/* ---------- Winter intro: red velvet, a Christmas tree waiting to be lit ---------- */
+	.splash-tree,
+	.st-winter {
+		display: none;
+	}
+	:global(html[data-theme='winter']) .st-default {
+		display: none;
+	}
+	:global(html[data-theme='winter']) .st-winter {
+		display: inline;
+	}
+	:global(html[data-theme='winter']) .splash {
+		gap: 1rem;
+		background:
+			radial-gradient(ellipse at 50% 35%, #a3172a 0%, #6e0d1b 45%, #2b040b 100%);
+	}
+	:global(html[data-theme='winter']) .splash::after {
+		/* warm fireside glow from below */
+		content: '';
+		position: absolute;
+		inset: auto 0 0 0;
+		height: 35vh;
+		background: radial-gradient(ellipse at 50% 100%, rgba(255, 140, 40, 0.45), transparent 70%);
+		animation: flicker 2.2s ease-in-out infinite alternate;
+		pointer-events: none;
+	}
+	:global(html[data-theme='winter']) .splash-tree {
+		display: block;
+		height: min(38vh, 20rem);
+		width: auto;
+		filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.5));
+	}
+	:global(html[data-theme='winter']) .splash-word {
+		font-size: clamp(3.6rem, 16vw, 8rem);
+		text-shadow: none;
+		filter: drop-shadow(0 3px 0 #4a0710) drop-shadow(0 0 24px rgba(255, 210, 122, 0.55));
+	}
+	:global(html[data-theme='winter']) .sp-ch {
+		background: linear-gradient(to bottom, #ffffff 0%, #fff4dc 50%, #ffd27a 100%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
+	}
+	:global(html[data-theme='winter']) .splash-bars span {
+		height: 0.6rem;
+	}
+	:global(html[data-theme='winter']:not(.seen)) {
+		--intro: 0.3s;
+	}
+	:global(html[data-theme='winter']:not(.seen)) .splash {
+		animation: none;
+		cursor: pointer;
+	}
+	:global(html[data-theme='winter']:not(.seen)) .splash-start {
+		display: block;
+		margin-top: 0.4rem;
+		border-color: #ffd27a;
+		color: #fff4dc;
+		background: rgba(43, 4, 11, 0.4);
+		box-shadow: 0 0 22px rgba(255, 210, 122, 0.55);
+	}
+	:global(html[data-theme='winter']) .splash.lit .splash-start {
+		animation: none;
+		opacity: 0;
+		transition: opacity 0.3s;
+	}
+	@keyframes flicker {
+		0% { opacity: 0.65; }
+		40% { opacity: 0.9; }
+		70% { opacity: 0.75; }
+		100% { opacity: 1; }
+	}
 	.splash.leave {
 		animation: lift 0.65s cubic-bezier(0.7, 0, 0.84, 0) forwards !important;
 	}
@@ -139,10 +215,17 @@ const word = 'hobley';
 	const splash = document.querySelector<HTMLElement>('.splash');
 	const root = document.documentElement;
 	if (splash && root.classList.contains('hold')) {
+		const winter = root.dataset.theme === 'winter';
 		const start = () => {
 			root.classList.remove('hold');
-			splash.classList.add('leave');
 			document.dispatchEvent(new Event('hobley:start'));
+			if (winter) {
+				// Light the tree, let it twinkle for a moment, then lift the screen.
+				splash.classList.add('lit');
+				setTimeout(() => splash.classList.add('leave'), 1600);
+			} else {
+				splash.classList.add('leave');
+			}
 			splash.removeEventListener('click', start);
 			removeEventListener('keydown', onKey);
 		};

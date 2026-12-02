@@ -1,26 +1,26 @@
-/* Winter theme: midnight blue, moonlight, frost and snow. Shown on winter.hobley.me or with ?theme=winter */
+/* Winter theme: Christmas red, gold, moonlight, snow and a lit tree. Shown on winter.hobley.me or with ?theme=winter */
 html[data-theme="winter"] {
-	--wall: #0a1628;
-	--paper: #f5fbff;
-	--ink: #eef6ff;
-	--ink-on-paper: #0a1628;
-	--mute: #a9c3dc;
-	--line: #2a4a70;
-	--accent: #9fe3ff;
-	--accent-ink: #0a1628;
+	--wall: #3a0710;
+	--paper: #fffaf0;
+	--ink: #fff6ec;
+	--ink-on-paper: #2b040b;
+	--mute: #f0c4c4;
+	--line: #7a1c26;
+	--accent: #ffd27a;
+	--accent-ink: #2b040b;
 	--stripe-1: #ffffff;
-	--stripe-2: #bfe9ff;
-	--stripe-3: #7cc4f0;
-	--frost: #cfefff;
+	--stripe-2: #c8102e;
+	--stripe-3: #1f7a3a;
+	--frost: #fff4dc;
 	--display: "Fraunces", Georgia, "Times New Roman", serif;
 	--text: "Outfit", "Helvetica Neue", Arial, sans-serif;
 	--sun-a: #ffffff;
-	--sun-b: #e3f3ff;
-	--sun-c: #b4d8f5;
-	--grid-rgb: 170, 222, 255;
-	--vig: 4, 10, 22;
-	--viewer-bg: #08121f;
-	background: linear-gradient(#050d1c 0%, #0d2240 50%, #1e3f66 100%) fixed;
+	--sun-b: #fff4e0;
+	--sun-c: #f3d9b0;
+	--grid-rgb: 255, 210, 122;
+	--vig: 20, 2, 5;
+	--viewer-bg: #1a0306;
+	background: linear-gradient(#1a0306 0%, #4a0a14 45%, #8a1622 100%) fixed;
 }
 
 html[data-theme="winter"] body {
@@ -29,14 +29,14 @@ html[data-theme="winter"] body {
 
 /* Header bar: frosted glass */
 html[data-theme="winter"] .site-bar {
-	background: rgba(10, 22, 40, 0.72);
+	background: rgba(43, 4, 11, 0.72);
 	backdrop-filter: blur(10px);
-	border-bottom: 1px solid rgba(207, 239, 255, 0.35);
+	border-bottom: 1px solid rgba(255, 228, 190, 0.35);
 	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
 }
 html[data-theme="winter"] .g-mark {
 	color: #fff;
-	text-shadow: 0 0 14px rgba(159, 227, 255, 0.8);
+	text-shadow: 0 0 14px rgba(255, 210, 122, 0.8);
 }
 html[data-theme="winter"] .g-mark:hover {
 	color: var(--accent);
@@ -47,11 +47,11 @@ html[data-theme="winter"] .profile h1,
 html[data-theme="winter"] .g-title {
 	text-shadow: none;
 	font-weight: 900;
-	filter: drop-shadow(0 2px 0 #12345a) drop-shadow(0 0 22px rgba(159, 227, 255, 0.55));
+	filter: drop-shadow(0 2px 0 #4a0710) drop-shadow(0 0 22px rgba(255, 210, 122, 0.55));
 }
 html[data-theme="winter"] .profile h1 .ch,
 html[data-theme="winter"] .g-title .ch {
-	background: linear-gradient(to bottom, #ffffff 0%, #e6f6ff 45%, #8fd3fb 100%);
+	background: linear-gradient(to bottom, #ffffff 0%, #fff4dc 45%, #ffd27a 100%);
 	-webkit-background-clip: text;
 	background-clip: text;
 	color: transparent;
@@ -65,20 +65,20 @@ html[data-theme="winter"] .intro {
 	color: var(--ink);
 }
 html[data-theme="winter"] .avatar-wrap::before {
-	box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 34px rgba(159, 227, 255, 0.6);
+	box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85), 0 0 34px rgba(255, 210, 122, 0.6);
 }
 
 /* Section headings */
 html[data-theme="winter"] .group-title {
 	color: #fff;
-	text-shadow: 0 0 14px rgba(159, 227, 255, 0.55);
+	text-shadow: 0 0 14px rgba(255, 210, 122, 0.55);
 }
 
 /* Buttons: frosted glass, turning to fresh snow on hover */
 html[data-theme="winter"] .link-button {
 	background: rgba(255, 255, 255, 0.08);
 	color: #fff;
-	border: 1.5px solid rgba(207, 239, 255, 0.55);
+	border: 1.5px solid rgba(255, 228, 190, 0.55);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 8px 24px rgba(0, 0, 0, 0.3);
 	backdrop-filter: blur(8px);
 }
@@ -86,13 +86,13 @@ html[data-theme="winter"] .link-button:hover {
 	background: #fff;
 	color: var(--ink-on-paper);
 	border-color: #fff;
-	box-shadow: 0 0 26px rgba(159, 227, 255, 0.7), 0 8px 24px rgba(0, 0, 0, 0.3);
+	box-shadow: 0 0 26px rgba(255, 210, 122, 0.7), 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 html[data-theme="winter"] .link-button.featured {
-	background: linear-gradient(135deg, #ffffff 0%, #d9f1ff 55%, #9fe3ff 100%);
+	background: linear-gradient(135deg, #ffffff 0%, #fff4dc 55%, #ffd27a 100%);
 	color: var(--ink-on-paper);
 	border-color: #fff;
-	box-shadow: 0 0 28px rgba(159, 227, 255, 0.55), 0 8px 24px rgba(0, 0, 0, 0.3);
+	box-shadow: 0 0 28px rgba(255, 210, 122, 0.55), 0 8px 24px rgba(0, 0, 0, 0.3);
 }
 html[data-theme="winter"] .link-button.featured:hover {
 	background: #fff;
@@ -103,7 +103,7 @@ html[data-theme="winter"] .link-button.featured:hover {
 html[data-theme="winter"] .social-icon {
 	background: rgba(255, 255, 255, 0.1);
 	color: #fff;
-	box-shadow: 0 0 0 3px var(--wall), 0 0 0 4.5px rgba(207, 239, 255, 0.7), 0 0 22px rgba(159, 227, 255, 0.45);
+	box-shadow: 0 0 0 3px var(--wall), 0 0 0 4.5px rgba(255, 228, 190, 0.7), 0 0 22px rgba(255, 210, 122, 0.45);
 }
 html[data-theme="winter"] .social-icon:hover {
 	background: #fff;
@@ -113,24 +113,24 @@ html[data-theme="winter"] .social-icon:hover {
 
 /* Gallery */
 html[data-theme="winter"] .chip {
-	border-color: rgba(207, 239, 255, 0.45);
+	border-color: rgba(255, 228, 190, 0.45);
 	color: var(--frost);
 	backdrop-filter: blur(6px);
 }
 html[data-theme="winter"] .chip:hover {
-	background: rgba(207, 239, 255, 0.14);
+	background: rgba(255, 228, 190, 0.14);
 }
 html[data-theme="winter"] .chip[aria-pressed="true"] {
 	background: #fff;
 	border-color: #fff;
 	color: var(--ink-on-paper);
-	box-shadow: 0 0 18px rgba(159, 227, 255, 0.6);
+	box-shadow: 0 0 18px rgba(255, 210, 122, 0.6);
 }
 html[data-theme="winter"] .chip-n {
 	background: rgba(255, 255, 255, 0.16);
 }
 html[data-theme="winter"] .chip[aria-pressed="true"] .chip-n {
-	background: rgba(10, 22, 40, 0.12);
+	background: rgba(43, 4, 11, 0.12);
 }
 html[data-theme="winter"] .tile:focus-visible {
 	outline-color: #fff;
@@ -144,7 +144,7 @@ html[data-theme="winter"] .pswp {
 
 /* Footer */
 html[data-theme="winter"] .site-footer {
-	border-top-color: rgba(207, 239, 255, 0.35);
+	border-top-color: rgba(255, 228, 190, 0.35);
 }
 html[data-theme="winter"] .footer-links a {
 	border-bottom-color: var(--accent);
@@ -152,15 +152,15 @@ html[data-theme="winter"] .footer-links a {
 
 /* Theme buttons in the footer */
 html[data-theme="winter"] .theme-btn {
-	border-color: rgba(207, 239, 255, 0.6);
+	border-color: rgba(255, 228, 190, 0.6);
 	color: var(--frost);
 }
 html[data-theme="winter"] .theme-btn:hover {
-	background: rgba(207, 239, 255, 0.14);
+	background: rgba(255, 228, 190, 0.14);
 }
 html[data-theme="winter"] .theme-btn[aria-current="true"] {
 	background: #fff;
 	border-color: #fff;
 	color: var(--ink-on-paper);
-	box-shadow: 0 0 18px rgba(159, 227, 255, 0.6);
+	box-shadow: 0 0 18px rgba(255, 210, 122, 0.6);
 }
