@@ -22,6 +22,10 @@
 		{
 			"pattern": "gta.hobley.me",
 			"custom_domain": true
+		},
+		{
+			"pattern": "winter.hobley.me",
+			"custom_domain": true
 		}
 	],
 	"kv_namespaces": [

@@ -22,6 +22,10 @@ const near = Array.from({ length: 15 }, (_, i) => ({
 	c: wins[(i + 2) % 4],
 }));
 
+// Winter forest: pines along the horizon in two depth layers.
+const pinesFar = Array.from({ length: 30 }, (_, i) => ({ l: i * 3.5 - 2 + ((i * 7) % 3) * 0.6, h: 7 + ((i * 13) % 6) * 1.6 }));
+const pinesNear = Array.from({ length: 13 }, (_, i) => ({ l: i * 8.2 - 4 + ((i * 5) % 4) * 1.1, h: 13 + ((i * 11) % 5) * 3 }));
+
 const prints = [
 	{ x: 'calc(-1 * max(22rem, 34vw))', y: '-14vh', z: '-120px', r: '-14deg', ry: '24deg', s: 1, d: '0s', c: 1 },
 	{ x: 'max(22rem, 33vw)', y: '-24vh', z: '-260px', r: '10deg', ry: '-28deg', s: 1.2, d: '-2s', c: 2 },
@@ -43,11 +47,21 @@ const prints = [
 			<path d="M126 84 Q186 56 226 120 Q176 84 126 84Z" />
 			<path d="M126 84 Q170 90 196 160 Q160 110 126 84Z" />
 		</g>
-	</defs>
+		<g id="pine">
+			<path d="M50 0 L64 26 H57 L74 52 H63 L84 82 H56 V100 H44 V82 H16 L37 52 H26 L43 26 H36Z" fill="currentColor" />
+			<path d="M50 0 L57 13 L52 11 L48 14 L43 13Z M43 26 L57 26 L61 32 L54 30 L49 34 L44 30 L39 32Z M37 52 L63 52 L67 58 L59 56 L52 60 L45 56 L33 58Z M16 82 L84 82 L80 86 L66 84 L54 88 L42 84 L28 86Z" fill="#e8f6ff" opacity="0.9" />
+		</g>
 </svg>
 <div class:list={["scene", { "gta-only": gtaOnly }]} aria-hidden="true">
 	<div class="stage">
+		<div class="aurora"></div>
 		<div class="sun"></div>
+		<div class="forest far">
+			{pinesFar.map((t) => <svg style={`--l:${t.l}vw;--h:${t.h}vh`} viewBox="0 0 100 100" preserveAspectRatio="none"><use href="#pine" /></svg>)}
+		</div>
+		<div class="forest near">
+			{pinesNear.map((t) => <svg style={`--l:${t.l}vw;--h:${t.h}vh`} viewBox="0 0 100 100" preserveAspectRatio="none"><use href="#pine" /></svg>)}
+		</div>
 		<div class="skyline far">
 			{far.map((b) => <i style={`--l:${b.l}vw;--w:${b.w}vw;--h:${b.h}vh;--win:${b.c}`} />)}
 		</div>
@@ -74,6 +88,8 @@ const prints = [
 		</div>
 	</div>
 	<div class="vignette"></div>
+	<div class="snow snow-far"></div>
+	<div class="snow snow-near"></div>
 </div>
 
 <style>
@@ -333,6 +349,131 @@ const prints = [
 	}
 	:global(html[data-theme='gta']) .tone-3 {
 		background: linear-gradient(to bottom, #19e3d8 0 45%, #ff7a3d 45% 60%, #2a0a4d 60%);
+	}
+
+	/* ---------- Winter theme ---------- */
+	:global(html[data-theme='winter']) .gta-only {
+		display: block;
+	}
+	.aurora,
+	.forest,
+	.snow {
+		display: none;
+	}
+	:global(html[data-theme='winter']) .aurora,
+	:global(html[data-theme='winter']) .forest,
+	:global(html[data-theme='winter']) .snow {
+		display: block;
+	}
+	/* The sun becomes a full moon with a soft halo */
+	:global(html[data-theme='winter']) .sun {
+		-webkit-mask-image: none;
+		mask-image: none;
+		width: min(30vmin, 15rem);
+		top: 30vh;
+		opacity: 0.95;
+		background: radial-gradient(circle at 38% 36%, #ffffff 0%, #eef7ff 45%, #c9e2f7 100%);
+		box-shadow: 0 0 60px 18px rgba(207, 239, 255, 0.35), 0 0 160px 60px rgba(159, 227, 255, 0.15);
+		filter: none;
+	}
+	/* Northern lights drifting across the sky */
+	.aurora {
+		position: absolute;
+		left: -20%;
+		right: -20%;
+		top: 4vh;
+		height: 42vh;
+		background:
+			radial-gradient(ellipse 40% 60% at 25% 60%, rgba(94, 255, 196, 0.32), transparent 70%),
+			radial-gradient(ellipse 35% 50% at 60% 45%, rgba(120, 200, 255, 0.28), transparent 70%),
+			radial-gradient(ellipse 30% 55% at 85% 65%, rgba(170, 130, 255, 0.22), transparent 70%);
+		filter: blur(30px);
+		transform: translateZ(-200px) skewY(-4deg);
+		animation: aurora 18s ease-in-out infinite alternate;
+		mix-blend-mode: screen;
+	}
+	@keyframes aurora {
+		from { translate: -4vw 0; opacity: 0.7; }
+		to { translate: 4vw 2vh; opacity: 1; }
+	}
+	/* Pine forest on the horizon */
+	.forest {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+	.forest svg {
+		position: absolute;
+		left: var(--l);
+		top: 58vh;
+		height: var(--h);
+		width: calc(var(--h) * 0.55);
+		translate: 0 -97%;
+	}
+	.forest.far {
+		color: #10284a;
+		opacity: 0.85;
+		transform: translateZ(10px) translateX(calc(var(--mx) * -7px));
+	}
+	.forest.near {
+		color: #071426;
+		transform: translateZ(30px) translateX(calc(var(--mx) * -16px));
+		filter: drop-shadow(0 0 0.8rem rgba(159, 227, 255, 0.25));
+	}
+	/* Falling snow: two tiled layers drifting at different speeds */
+	.snow {
+		position: absolute;
+		left: -10%;
+		right: -10%;
+		top: -400px;
+		bottom: 0;
+		pointer-events: none;
+	}
+	.snow-far {
+		background-image:
+			radial-gradient(1.5px 1.5px at 30px 40px, rgba(255, 255, 255, 0.8), transparent),
+			radial-gradient(1.5px 1.5px at 140px 120px, rgba(255, 255, 255, 0.7), transparent),
+			radial-gradient(1px 1px at 220px 260px, rgba(255, 255, 255, 0.8), transparent),
+			radial-gradient(1.5px 1.5px at 90px 330px, rgba(255, 255, 255, 0.6), transparent),
+			radial-gradient(1px 1px at 300px 190px, rgba(255, 255, 255, 0.7), transparent),
+			radial-gradient(1.5px 1.5px at 360px 370px, rgba(255, 255, 255, 0.6), transparent);
+		background-size: 400px 400px;
+		animation: snow-far 22s linear infinite;
+		opacity: 0.8;
+	}
+	.snow-near {
+		background-image:
+			radial-gradient(3px 3px at 50px 80px, #fff, transparent),
+			radial-gradient(2.5px 2.5px at 260px 30px, rgba(255, 255, 255, 0.9), transparent),
+			radial-gradient(3px 3px at 180px 240px, rgba(255, 255, 255, 0.85), transparent),
+			radial-gradient(2px 2px at 340px 320px, #fff, transparent),
+			radial-gradient(2.5px 2.5px at 110px 360px, rgba(255, 255, 255, 0.8), transparent);
+		background-size: 400px 400px;
+		animation: snow-near 11s linear infinite;
+		filter: blur(0.4px);
+	}
+	@keyframes snow-far {
+		to { transform: translate3d(60px, 400px, 0); }
+	}
+	@keyframes snow-near {
+		to { transform: translate3d(-80px, 400px, 0); }
+	}
+	:global(html[data-theme='winter']) .tone-1 {
+		background:
+			radial-gradient(circle at 70% 30%, #ffffff 0 14%, transparent 15%),
+			linear-gradient(to bottom, #1e3f66 0 55%, #e8f6ff 55%);
+	}
+	:global(html[data-theme='winter']) .tone-2 {
+		background: linear-gradient(135deg, #0d2240, #4f86b8 60%, #cfefff);
+	}
+	:global(html[data-theme='winter']) .tone-3 {
+		background: linear-gradient(to bottom, #9fe3ff 0 45%, #ffffff 45% 60%, #10284a 60%);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.snow,
+		.aurora {
+			animation: none;
+		}
 	}
 
 	.vignette {
