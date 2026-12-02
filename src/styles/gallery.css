@@ -71,42 +71,80 @@
 	font-weight: 700;
 }
 
-/* Justified rows: every print keeps its shape, each row fills the width edge to edge */
+/* Horizontal strip: one row of same-height prints, scrolls sideways edge to edge */
+.strip-wrap {
+	position: relative;
+	/* Break out of the centred column so the strip runs the full width of the screen */
+	margin-inline: calc(50% - 50vw);
+}
 .grid {
-	--row: 260px;
-	--gap: 6px;
+	--h: min(68vh, 720px);
+	--gap: 8px;
 	list-style: none;
 	margin: 0;
-	padding: 0;
+	padding: 0 var(--gutter) 0.9rem;
 	display: flex;
-	flex-wrap: wrap;
+	flex-wrap: nowrap;
 	gap: var(--gap);
+	height: calc(var(--h) + 0.9rem);
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x proximity;
+	scroll-padding-inline: var(--gutter);
+	scrollbar-width: thin;
+	scrollbar-color: var(--accent) transparent;
+	outline: none;
 }
 .grid::after {
-	/* Soaks up the spare room on the last row so it isn't stretched huge */
+	/* Keeps the right-hand gutter after the last print */
 	content: "";
-	flex-grow: 1e4;
+	flex: none;
+	width: 1px;
 }
 .grid > li {
-	flex: var(--ar) 1 calc(var(--ar) * var(--row));
-	min-width: 0;
-}
-/* Once the script has sized every print, sizes are exact */
-.grid.is-justified > li {
 	flex: none;
-}
-.grid.is-justified .tile {
-	height: 100%;
-	aspect-ratio: auto;
+	height: var(--h);
+	aspect-ratio: var(--ar);
+	scroll-snap-align: start;
 }
 .grid > li[hidden] {
+	display: none;
+}
+.strip-btn {
+	position: absolute;
+	top: calc(50% - 0.45rem);
+	z-index: 2;
+	translate: 0 -50%;
+	width: 3rem;
+	height: 3rem;
+	border-radius: 50%;
+	border: 1px solid rgba(255, 255, 255, 0.4);
+	background: rgba(0, 0, 0, 0.45);
+	backdrop-filter: blur(8px);
+	color: #fff;
+	font: 700 1.8rem/1 var(--text);
+	cursor: pointer;
+	transition: background 0.2s, transform 0.2s;
+}
+.strip-btn:hover {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.strip-btn.prev {
+	left: max(0.5rem, calc(var(--gutter) - 1.5rem));
+}
+.strip-btn.next {
+	right: max(0.5rem, calc(var(--gutter) - 1.5rem));
+}
+.strip-btn[hidden] {
 	display: none;
 }
 .tile {
 	position: relative;
 	display: block;
 	width: 100%;
-	aspect-ratio: var(--ar);
+	height: 100%;
 	border-radius: 4px;
 	overflow: hidden;
 	background: color-mix(in srgb, var(--ink) 8%, transparent);
@@ -194,15 +232,15 @@
 	background: rgba(255, 255, 255, 0.32);
 }
 
-/* Prints rise in as you scroll, where the browser supports it */
+/* Prints slide in as the strip scrolls, where the browser supports it */
 @keyframes g-reveal {
-	from { opacity: 0; transform: translateY(1.5rem); }
+	from { opacity: 0.2; transform: translateX(2rem); }
 }
-@supports (animation-timeline: view()) {
+@supports (animation-timeline: view(inline)) {
 	.grid > li {
 		animation: g-reveal linear both;
-		animation-timeline: view();
-		animation-range: entry 0% entry 35%;
+		animation-timeline: view(inline);
+		animation-range: entry 0% entry 60%;
 	}
 }
 
@@ -267,12 +305,10 @@
 }
 
 @media (max-width: 40rem) {
-	.grid { --row: 130px; --gap: 4px; }
+	.grid { --h: min(62svh, 520px); --gap: 6px; }
 	.tile { border-radius: 2px; }
 	.tile-cap { display: none; }
-}
-@media (min-width: 90rem) {
-	.grid { --row: 300px; }
+	.strip-btn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.grid > li { animation: none !important; }
