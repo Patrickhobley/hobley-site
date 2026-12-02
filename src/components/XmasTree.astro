@@ -36,8 +36,8 @@ for (let y = 62; y <= 252; y += 19) {
 		{
 			bulbs.map((b) => (
 				<g class="bulb" style={`--c:${b.c};--d:${b.d}s`}>
-					<circle cx={b.x} cy={b.y} r="8" class="halo" />
-					<circle cx={b.x} cy={b.y} r="3.6" class="core" />
+					<circle cx={b.x} cy={b.y} r="9" class="halo" />
+					<circle cx={b.x} cy={b.y} r="4.2" class="core" />
 				</g>
 			))
 		}
@@ -55,7 +55,7 @@ for (let y = 62; y <= 252; y += 19) {
 	}
 	.core {
 		fill: var(--c);
-		opacity: 0.35;
+		opacity: 0.25;
 		transition: opacity 0.4s;
 	}
 	.halo {
@@ -96,8 +96,8 @@ for (let y = 62; y <= 252; y += 19) {
 		from { opacity: 0.2; }
 	}
 	@keyframes twinkle {
-		0%, 100% { opacity: 0.15; }
-		50% { opacity: 0.6; }
+		0%, 100% { opacity: 0.35; }
+		50% { opacity: 0.95; }
 	}
 	@keyframes star-glow {
 		50% { opacity: 0.8; transform: scale(1.15); }
