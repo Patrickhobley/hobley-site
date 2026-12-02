@@ -116,9 +116,8 @@ html[data-theme="gta"] .social-icon:hover {
 
 /* Gallery */
 html[data-theme="gta"] .chip {
-	border-color: var(--neon);
+	border-color: rgba(25, 227, 216, 0.45);
 	color: var(--neon);
-	box-shadow: 0 0 12px rgba(25, 227, 216, 0.3);
 }
 html[data-theme="gta"] .chip:hover {
 	background: rgba(25, 227, 216, 0.15);
@@ -129,31 +128,12 @@ html[data-theme="gta"] .chip[aria-pressed="true"] {
 	color: #1a0630;
 	box-shadow: 0 0 18px rgba(255, 46, 147, 0.6);
 }
-html[data-theme="gta"] .tile {
-	box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 46, 147, 0.22);
-}
-html[data-theme="gta"] .tile:hover,
 html[data-theme="gta"] .tile:focus-visible {
-	box-shadow: 0 16px 34px rgba(0, 0, 0, 0.5), 0 0 0 3px var(--neon), 0 0 34px rgba(255, 46, 147, 0.7);
+	outline-color: var(--neon);
 }
-html[data-theme="gta"] .viewer {
-	box-shadow: 0 0 40px rgba(255, 46, 147, 0.5), 10px 10px 0 rgba(0, 0, 0, 0.5);
+html[data-theme="gta"] .pswp {
+	--pswp-bg: var(--viewer-bg);
 }
-
-html[data-theme="gta"] .v-nav,
-html[data-theme="gta"] .v-close {
-	border-color: var(--neon);
-	color: var(--neon);
-	box-shadow: 0 0 14px rgba(25, 227, 216, 0.4);
-}
-html[data-theme="gta"] .v-nav:hover,
-html[data-theme="gta"] .v-close:hover {
-	background: linear-gradient(135deg, #ffd23f, #ff2e93);
-	border-color: transparent;
-	color: #1a0630;
-	box-shadow: 0 0 22px rgba(255, 46, 147, 0.7);
-}
-html[data-theme="gta"] .viewer-count,
 html[data-theme="gta"] .g-count {
 	color: var(--neon);
 }

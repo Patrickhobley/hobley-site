@@ -1,14 +1,16 @@
 {
-  "title": "Into the Wild Caf\u00e9",
+  "title": "Into the Wild Café",
   "kind": "image",
   "image": "/gallery/itw-wild-cafe.webp",
   "thumb": "/gallery/itw-wild-cafe-800.webp",
-  "alt": "Into the Wild Caf\u00e9. Photograph by Patrick Hobley",
-  "caption": "The caf\u00e9, Into the Wild 2026.",
+  "alt": "Into the Wild Café. Photograph by Patrick Hobley",
+  "caption": "The café, Into the Wild 2026.",
   "tags": [
     "itw",
     "festivals"
   ],
   "date": "2026-08-29T14:53:00",
-  "featured": false
+  "featured": false,
+  "width": 2000,
+  "height": 1336
 }

@@ -1,220 +1,251 @@
 ---
 import type { GalleryItem } from '../lib/gallery';
+import 'photoswipe/style.css';
 
 interface Props {
 	items: GalleryItem[];
 }
 
 const { items } = Astro.props;
+// Width / height of each print. Unknown sizes start as 3:2 and are corrected once the preview loads.
+const ratio = (item: GalleryItem) =>
+	item.width && item.height ? Math.round((item.width / item.height) * 1000) / 1000 : 1.5;
 ---
 
 <ul class="grid" data-grid>
 	{
 		items.map((item) => (
-			<li>
-				<button
-					type="button"
+			<li style={`--ar:${ratio(item)}`}>
+				<a
+					href={item.image || item.videoFile || item.embed || '#'}
 					class="tile"
 					data-tile
-					data-title={item.title}
 					data-caption={item.caption}
 					data-alt={item.alt}
 					data-kind={item.kind}
 					data-image={item.image ?? ''}
+					data-thumb={item.thumb ?? ''}
+					data-width={item.width ?? ''}
+					data-height={item.height ?? ''}
 					data-embed={item.embed ?? ''}
 					data-video-file={item.videoFile ?? ''}
 					data-tag-slugs={item.tags.map((t) => t.slug).join(' ')}
-					data-tag-titles={item.tags.map((t) => t.title).join(', ')}
-					aria-label={item.kind === 'video' ? 'Play video' : 'View photo'}
+					data-tag-titles={item.tags.map((t) => t.title).join(' · ')}
+					aria-label={item.kind === 'video' ? `Play video: ${item.title}` : `View photo: ${item.title}`}
 				>
-					<span class="tile-photo">
-						{item.thumb ? (
-							<img src={item.thumb} alt="" loading="lazy" decoding="async" data-fade />
-						) : (
-							<span class="tile-blank">{item.kind === 'video' ? 'Video' : 'Photo'}</span>
-						)}
-						{item.kind === 'video' && <span class="play" aria-hidden="true" />}
-					</span>
-				</button>
+					{item.thumb ? (
+						<img src={item.thumb} alt={item.alt} loading="lazy" decoding="async" data-fade />
+					) : (
+						<span class="tile-blank">{item.kind === 'video' ? 'Video' : 'Photo'}</span>
+					)}
+					{item.kind === 'video' && <span class="play" aria-hidden="true" />}
+					{item.caption && (
+						<span class="tile-cap" aria-hidden="true">
+							{item.caption}
+						</span>
+					)}
+				</a>
 			</li>
 		))
 	}
 </ul>
 
-<dialog id="viewer" class="viewer" aria-label="Viewer">
-	<div class="viewer-body">
-		<button type="button" class="v-close" data-close aria-label="Close viewer">
-			<span aria-hidden="true">&times;</span>
-		</button>
-		<div class="viewer-frame">
-			<button type="button" class="v-nav v-prev" data-prev aria-label="Previous"><span aria-hidden="true">&lsaquo;</span></button>
-			<div class="viewer-stage" data-stage></div>
-			<button type="button" class="v-nav v-next" data-next aria-label="Next"><span aria-hidden="true">&rsaquo;</span></button>
-		</div>
-		<div class="viewer-info">
-			<p class="viewer-count" data-viewer-count aria-live="polite"></p>
-			<p class="viewer-caption" data-viewer-caption></p>
-			<p class="viewer-tags" data-viewer-tags></p>
-		</div>
-	</div>
-</dialog>
-
 <script>
-	const grid = document.querySelector('[data-grid]');
-	const dialog = document.querySelector('#viewer');
+	import PhotoSwipeLightbox from 'photoswipe/lightbox';
 
-	if (grid && dialog instanceof HTMLDialogElement) {
-		const tiles = Array.from(grid.querySelectorAll('[data-tile]'));
+	const grid = document.querySelector<HTMLElement>('[data-grid]');
 
-		// Masonry: each print takes as many 8px rows as it is tall, so rows read left to right with no gaps or cropping
-		const ROW = 8;
-		const fit = (li) => {
-			const tile = li.firstElementChild;
-			if (!tile || li.hidden) return;
-			const pad = parseFloat(getComputedStyle(li).paddingBottom) || 0;
-			li.style.setProperty('--span', String(Math.ceil((tile.getBoundingClientRect().height + pad) / ROW)));
+	if (grid) {
+		const tiles = Array.from(grid.querySelectorAll<HTMLAnchorElement>('[data-tile]'));
+		const visibleTiles = () => tiles.filter((tile) => !tile.closest('li')?.hidden);
+
+		// Justified rows: fill each row with prints at a target height, then scale the row to fit the width exactly.
+		// The CSS flex layout is the fallback until this runs.
+		function layout() {
+			const width = grid.clientWidth;
+			if (!width) return;
+			const styles = getComputedStyle(grid);
+			const target = parseFloat(styles.getPropertyValue('--row')) || 280;
+			const gap = parseFloat(styles.columnGap) || 0;
+			const items = Array.from(grid.querySelectorAll<HTMLLIElement>(':scope > li:not([hidden])'));
+			let row: { li: HTMLLIElement; ar: number }[] = [];
+			let sum = 0;
+			const place = (last: boolean) => {
+				const room = width - gap * (row.length - 1);
+				// Scale to fill, but never blow a short final row up past the target height
+				const h = last ? Math.min(target, room / sum) : room / sum;
+				let used = 0;
+				row.forEach(({ li, ar }, i) => {
+					// Round down, and give the last print the leftover pixels so rows end flush
+					const w = !last && i === row.length - 1 ? room - used : Math.floor(ar * h);
+					used += w;
+					li.style.width = `${w}px`;
+					li.style.height = `${Math.round(h)}px`;
+				});
+				row = [];
+				sum = 0;
+			};
+			items.forEach((li) => {
+				const ar = parseFloat(li.style.getPropertyValue('--ar')) || 1.5;
+				row.push({ li, ar });
+				sum += ar;
+				if (sum * target + gap * (row.length - 1) >= width) place(false);
+			});
+			if (row.length) place(true);
+			grid.classList.add('is-justified');
+		}
+		let frame = 0;
+		const relayout = () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(layout);
 		};
-		const sizer = new ResizeObserver((entries) => entries.forEach((e) => fit(e.target.closest('li'))));
-		grid.querySelectorAll('li').forEach((li) => {
-			fit(li);
-			sizer.observe(li.firstElementChild);
-		});
+		new ResizeObserver(relayout).observe(grid);
+		layout();
 
-		// Prints fade in as they load
-		grid.querySelectorAll('img[data-fade]').forEach((img) => {
-			const done = () => img.classList.add('in');
+		// Previews fade in as they load; uploads with no stored size take their shape from the preview
+		grid.querySelectorAll<HTMLImageElement>('img[data-fade]').forEach((img) => {
+			const done = () => {
+				img.classList.add('in');
+				const tile = img.closest<HTMLElement>('[data-tile]');
+				if (tile && !tile.dataset.width && img.naturalWidth) {
+					img.closest('li')?.style.setProperty('--ar', String(img.naturalWidth / img.naturalHeight));
+					relayout();
+				}
+			};
 			if (img.complete && img.naturalWidth) done();
 			else {
 				img.addEventListener('load', done, { once: true });
 				img.addEventListener('error', done, { once: true });
 			}
 		});
-		const stage = dialog.querySelector('[data-stage]');
-		const captionEl = dialog.querySelector('[data-viewer-caption]');
-		const tagsEl = dialog.querySelector('[data-viewer-tags]');
-		const countEl = dialog.querySelector('[data-viewer-count]');
-		let current = 0;
-		let direction = 0;
 
-		const visibleTiles = () => tiles.filter((tile) => !tile.closest('li')?.hidden);
+		const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-		function render(tile) {
+		// One lightbox slide per visible tile
+		function slide(tile: HTMLAnchorElement) {
 			const d = tile.dataset;
-			stage.replaceChildren();
-			let el = null;
-			if (d.embed) {
-				el = document.createElement('iframe');
-				el.src = d.embed;
-				el.title = 'Video';
-				el.allow = 'autoplay; fullscreen; picture-in-picture';
-				el.allowFullscreen = true;
-				el.className = 'embed';
-			} else if (d.videoFile) {
-				el = document.createElement('video');
-				el.src = d.videoFile;
-				el.controls = true;
-				el.playsInline = true;
-				el.autoplay = true;
-				if (d.image) el.poster = d.image;
-			} else if (d.image) {
-				el = document.createElement('img');
-				el.src = d.image;
-				el.alt = d.alt || 'Photograph by Patrick Hobley';
-				el.className = 'photo';
-				el.dataset.dir = String(direction);
-				const show = () => el.classList.add('in');
-				el.addEventListener('load', show, { once: true });
-				el.addEventListener('error', show, { once: true });
+			const thumb = tile.querySelector('img');
+			const base = { element: tile, caption: d.caption || '', tags: d.tagTitles || '' };
+			if (d.embed || d.videoFile) {
+				const media = d.embed
+					? `<iframe data-src="${esc(d.embed)}" title="Video" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`
+					: `<video data-src="${esc(d.videoFile!)}" controls playsinline${d.image ? ` poster="${esc(d.image)}"` : ''}></video>`;
+				return { ...base, html: `<div class="pswp-media">${media}</div>` };
 			}
-			if (el) stage.append(el);
-			const list = visibleTiles();
-			const at = list.indexOf(tile);
-			countEl.textContent = list.length > 1 && at >= 0 ? `${at + 1} of ${list.length}` : '';
-			// Warm up the neighbours so Next and Previous feel instant
-			[1, -1].forEach((n) => {
-				const near = list[(at + n + list.length) % list.length];
-				if (near && near !== tile && near.dataset.image && !near.dataset.videoFile && !near.dataset.embed) new Image().src = near.dataset.image;
+			let w = Number(d.width) || 0;
+			let h = Number(d.height) || 0;
+			if (!w && thumb?.naturalWidth) {
+				// Size unknown: scale the preview's shape up to fill a large screen
+				const scale = 2400 / Math.max(thumb.naturalWidth, thumb.naturalHeight);
+				w = Math.round(thumb.naturalWidth * scale);
+				h = Math.round(thumb.naturalHeight * scale);
+			}
+			return {
+				...base,
+				src: d.image,
+				msrc: d.thumb || undefined,
+				width: w || 1600,
+				height: h || 1067,
+				alt: d.alt || 'Photograph by Patrick Hobley',
+			};
+		}
+
+		const lightbox = new PhotoSwipeLightbox({
+			pswpModule: () => import('photoswipe'),
+			bgOpacity: 0.94,
+			showHideAnimationType: 'zoom',
+			imageClickAction: 'zoom',
+			tapAction: 'toggle-controls',
+			wheelToZoom: true,
+			padding: { top: 56, bottom: 96, left: 16, right: 16 },
+			closeTitle: 'Close',
+			zoomTitle: 'Zoom',
+			arrowPrevTitle: 'Previous',
+			arrowNextTitle: 'Next',
+			errorMsg: 'This photo could not be loaded.',
+		});
+
+		// Caption and category line under each photo
+		lightbox.on('uiRegister', () => {
+			lightbox.pswp?.ui?.registerElement({
+				name: 'caption',
+				order: 9,
+				isButton: false,
+				appendTo: 'root',
+				onInit: (el, pswp) => {
+					const update = () => {
+						const data = pswp.currSlide?.data as { caption?: string; tags?: string } | undefined;
+						const cap = data?.caption ? `<p class="pswp-cap-text">${esc(data.caption)}</p>` : '';
+						const tags = data?.tags ? `<p class="pswp-cap-tags">${esc(data.tags)}</p>` : '';
+						el.innerHTML = cap + tags;
+						el.hidden = !cap && !tags;
+					};
+					pswp.on('change', update);
+					update();
+				},
 			});
-			captionEl.textContent = d.caption || '';
-			tagsEl.textContent = d.tagTitles || '';
-		}
-
-		function open(tile) {
-			direction = 0;
-			current = Math.max(0, visibleTiles().indexOf(tile));
-			render(tile);
-			if (!dialog.open) dialog.showModal();
-		}
-
-		function step(dir) {
-			const list = visibleTiles();
-			if (!list.length) return;
-			current = (current + dir + list.length) % list.length;
-			direction = dir;
-			render(list[current]);
-		}
-
-		tiles.forEach((tile) => tile.addEventListener('click', () => open(tile)));
-		dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
-		dialog.querySelector('[data-prev]').addEventListener('click', () => step(-1));
-		dialog.querySelector('[data-next]').addEventListener('click', () => step(1));
-		dialog.addEventListener('close', () => stage.replaceChildren());
-		dialog.addEventListener('click', (event) => {
-			if (event.target === dialog) dialog.close();
-		});
-		dialog.addEventListener('keydown', (event) => {
-			if (event.key === 'ArrowRight') step(1);
-			if (event.key === 'ArrowLeft') step(-1);
 		});
 
-		// Swipe on touch screens
-		let startX = 0;
-		let startY = 0;
-		stage.addEventListener('touchstart', (event) => {
-			startX = event.touches[0].clientX;
-			startY = event.touches[0].clientY;
-		}, { passive: true });
-		stage.addEventListener('touchend', (event) => {
-			if (event.target instanceof HTMLVideoElement || event.target instanceof HTMLIFrameElement) return;
-			const dx = event.changedTouches[0].clientX - startX;
-			const dy = event.changedTouches[0].clientY - startY;
-			if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
-		}, { passive: true });
+		// Videos only load and play on the slide in view, and stop when you move on
+		lightbox.on('contentActivate', ({ content }) => {
+			const media = content.element?.querySelector<HTMLIFrameElement | HTMLVideoElement>('[data-src]');
+			if (!media) return;
+			media.src = media.dataset.src!;
+			if (media instanceof HTMLVideoElement) media.play().catch(() => {});
+		});
+		lightbox.on('contentDeactivate', ({ content }) => {
+			const media = content.element?.querySelector<HTMLIFrameElement | HTMLVideoElement>('[data-src]');
+			if (!media) return;
+			if (media instanceof HTMLVideoElement) media.pause();
+			media.removeAttribute('src');
+			if (media instanceof HTMLVideoElement) media.load();
+		});
 
-		// Tag filter (only on the Work page)
-		const chips = Array.from(document.querySelectorAll('[data-filter]'));
-		const emptyNote = document.querySelector('[data-filter-empty]');
-		const countNote = document.querySelector('[data-count]');
+		lightbox.init();
 
-		function applyFilter(tag) {
+		tiles.forEach((tile) =>
+			tile.addEventListener('click', (event) => {
+				event.preventDefault();
+				const list = visibleTiles();
+				lightbox.loadAndOpen(Math.max(0, list.indexOf(tile)), list.map(slide));
+			}),
+		);
+
+		// Category filter
+		const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-filter]'));
+		const emptyNote = document.querySelector<HTMLElement>('[data-filter-empty]');
+		const countNote = document.querySelector<HTMLElement>('[data-count]');
+		const total = `${tiles.length} ${tiles.length === 1 ? 'print' : 'prints'}`;
+
+		function applyFilter(tag: string) {
 			let shown = 0;
 			tiles.forEach((tile) => {
 				const slugs = (tile.dataset.tagSlugs || '').split(' ');
-				const match = !tag
-					? true
-					: tag.startsWith('kind:')
-						? tile.dataset.kind === tag.slice(5)
-						: slugs.includes(tag);
+				const match = !tag ? true : tag.startsWith('kind:') ? tile.dataset.kind === tag.slice(5) : slugs.includes(tag);
 				const li = tile.closest('li');
 				if (li) li.hidden = !match;
 				if (match) shown += 1;
 			});
-			chips.forEach((chip) => {
-				chip.setAttribute('aria-pressed', String((chip.dataset.filter || '') === (tag || '')));
-			});
+			layout();
+			chips.forEach((chip) => chip.setAttribute('aria-pressed', String((chip.dataset.filter || '') === tag)));
 			if (emptyNote) emptyNote.hidden = shown > 0;
-			if (countNote) countNote.textContent = tag ? `Showing ${shown} of ${tiles.length}` : `${tiles.length} ${tiles.length === 1 ? 'print' : 'prints'}`;
+			if (countNote) countNote.textContent = tag ? `Showing ${shown} of ${tiles.length}` : total;
 		}
 
-		if (countNote) countNote.textContent = `${tiles.length} ${tiles.length === 1 ? 'print' : 'prints'}`;
+		const swap = (fn: () => void) => {
+			const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+			if (doc.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) doc.startViewTransition(fn);
+			else fn();
+		};
+
+		if (countNote) countNote.textContent = total;
 		if (chips.length) {
 			const start = new URL(location.href).searchParams.get('tag') || '';
-			const known = chips.some((chip) => chip.dataset.filter === start);
-			applyFilter(known ? start : '');
+			applyFilter(chips.some((chip) => chip.dataset.filter === start) ? start : '');
 			chips.forEach((chip) =>
 				chip.addEventListener('click', () => {
 					const tag = chip.dataset.filter || '';
-					applyFilter(tag);
+					swap(() => applyFilter(tag));
 					const url = new URL(location.href);
 					if (tag) url.searchParams.set('tag', tag);
 					else url.searchParams.delete('tag');

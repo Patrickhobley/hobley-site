@@ -10,5 +10,7 @@
     "festivals"
   ],
   "date": "2026-08-16T16:20:00",
-  "featured": false
+  "featured": false,
+  "width": 2000,
+  "height": 1333
 }

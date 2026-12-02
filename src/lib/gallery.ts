@@ -20,6 +20,9 @@ export interface GalleryItem {
 	featured: boolean;
 	date: Date | null;
 	tags: GalleryTag[];
+	/** Full image size in pixels, when known (uploads are measured in the browser instead). */
+	width: number | null;
+	height: number | null;
 }
 
 /** All gallery items (newest first) plus the tags that at least one item uses. */
@@ -46,6 +49,8 @@ export async function getGallery() {
 			featured: data.featured,
 			date: data.date ?? null,
 			tags: data.tags.map((slug) => ({ slug, title: tagTitles.get(slug) ?? slug })),
+			width: data.width ?? null,
+			height: data.height ?? null,
 		};
 	});
 
@@ -91,6 +96,8 @@ export async function getManagedGallery(db: any) {
 			featured: false,
 			date: new Date(r.created_at),
 			tags: titles.map((title) => ({ slug: slugify(title) || title, title })),
+			width: null,
+			height: null,
 		};
 	});
 

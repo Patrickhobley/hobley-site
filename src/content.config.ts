@@ -64,6 +64,9 @@ const gallery = defineCollection({
 			.transform((value) => value ?? []),
 		date: z.coerce.date().nullish(),
 		featured: z.boolean().nullish().transform((value) => value ?? false),
+		// Pixel size of the full image, so the gallery can lay out rows before anything loads
+		width: z.number().nullish(),
+		height: z.number().nullish(),
 	}),
 });
 
