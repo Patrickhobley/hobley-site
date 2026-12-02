@@ -355,6 +355,10 @@ const prints = [
 	:global(html[data-theme='winter']) .gta-only {
 		display: block;
 	}
+	/* On pages with a calm wall (the gallery), keep the floating prints out of the way of the photos */
+	:global(html[data-theme='winter']) .gta-only .prints {
+		display: none;
+	}
 	.aurora,
 	.forest,
 	.snow {
