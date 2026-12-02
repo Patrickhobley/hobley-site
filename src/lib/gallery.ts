@@ -54,13 +54,21 @@ export async function getGallery() {
 		};
 	});
 
-	items.sort((a, b) => (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0));
+	// Vegan Camp Out photos lead the gallery, then everything else newest first
+	const isVco = (item: GalleryItem) => item.tags.some((t) => t.slug === "vco");
+	items.sort(
+		(a, b) =>
+			Number(isVco(b)) - Number(isVco(a)) || (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0),
+	);
 
 	const used = new Map<string, GalleryTag>();
 	for (const item of items) {
 		for (const tag of item.tags) used.set(tag.slug, tag);
 	}
-	const usedTags = [...used.values()].sort((a, b) => a.title.localeCompare(b.title));
+	// VCO category chip comes first, the rest alphabetical
+	const usedTags = [...used.values()].sort(
+		(a, b) => Number(b.slug === "vco") - Number(a.slug === "vco") || a.title.localeCompare(b.title),
+	);
 
 	return { items, usedTags };
 }
