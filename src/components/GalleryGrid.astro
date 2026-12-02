@@ -10,20 +10,31 @@ const { items } = Astro.props;
 // Width / height of each print. Unknown sizes start as 3:2 and are corrected once the preview loads.
 const ratio = (item: GalleryItem) =>
 	item.width && item.height ? Math.round((item.width / item.height) * 1000) / 1000 : 1.5;
-// Previews are 800px wide; the full photo is offered too so the tall strip stays sharp
+// Mosaic shape for each print: standard 3:2, a big feature every 7th landscape, or tall 3:4 for portraits.
+// These three sizes pack the grid with no gaps.
+// The browser re-runs the same pattern over the visible prints whenever a category is picked.
+const shapeOf = (item: GalleryItem, n: number) => {
+	const ar = ratio(item);
+	if (ar < 0.9) return 'tall';
+	return n % 7 === 0 ? 'xl' : 'std';
+};
+const shapes = (() => {
+	let wide = 0;
+	let tall = 0;
+	return items.map((item) => (ratio(item) < 0.9 ? shapeOf(item, tall++) : shapeOf(item, wide++)));
+})();
+const big = (shape: string) => shape === 'xl';
+// Previews are 800px wide; the full photo is offered for the big prints on sharp screens
 const srcset = (item: GalleryItem) =>
 	item.kind === 'image' && item.image && item.thumb && item.thumb !== item.image && item.width
 		? `${item.thumb} 800w, ${item.image} ${item.width}w`
 		: undefined;
 ---
 
-<div class="strip-wrap">
-<button type="button" class="strip-btn prev" data-strip-prev aria-label="Scroll back" hidden>‹</button>
-<button type="button" class="strip-btn next" data-strip-next aria-label="Scroll on">›</button>
-<ul class="grid" data-grid tabindex="0" aria-label="Gallery, scroll sideways">
+<ul class="grid" data-grid>
 	{
 		items.map((item, i) => (
-			<li style={`--ar:${ratio(item)}`}>
+			<li style={`--ar:${ratio(item)}`} data-shape={shapes[i]}>
 				<a
 					href={item.image || item.videoFile || item.embed || '#'}
 					class="tile"
@@ -45,9 +56,9 @@ const srcset = (item: GalleryItem) =>
 						<img
 							src={item.thumb}
 							srcset={srcset(item)}
-							sizes={srcset(item) ? `calc(min(68vh, 720px) * ${ratio(item)})` : undefined}
+							sizes={big(shapes[i]) ? '(max-width: 40rem) 100vw, 50vw' : '(max-width: 40rem) 50vw, 25vw'}
 							alt={item.alt}
-							loading={i < 4 ? 'eager' : 'lazy'}
+							loading={i < 6 ? 'eager' : 'lazy'}
 							decoding="async"
 							data-fade
 						/>
@@ -65,7 +76,6 @@ const srcset = (item: GalleryItem) =>
 		))
 	}
 </ul>
-</div>
 
 <script>
 	import PhotoSwipeLightbox from 'photoswipe/lightbox';
@@ -76,39 +86,17 @@ const srcset = (item: GalleryItem) =>
 		const tiles = Array.from(grid.querySelectorAll<HTMLAnchorElement>('[data-tile]'));
 		const visibleTiles = () => tiles.filter((tile) => !tile.closest('li')?.hidden);
 
-		// Horizontal strip: every print is the same height and keeps its shape; the strip scrolls sideways.
-		const prevBtn = document.querySelector<HTMLButtonElement>('[data-strip-prev]');
-		const nextBtn = document.querySelector<HTMLButtonElement>('[data-strip-next]');
-		const maxScroll = () => grid.scrollWidth - grid.clientWidth;
-		function updateButtons() {
-			if (prevBtn) prevBtn.hidden = grid.scrollLeft <= 4;
-			if (nextBtn) nextBtn.hidden = grid.scrollLeft >= maxScroll() - 4;
+		// Re-apply the mosaic pattern to the prints in view, so a filtered category packs as neatly as the full set
+		function layout() {
+			let wide = 0;
+			let tall = 0;
+			grid.querySelectorAll<HTMLLIElement>(':scope > li:not([hidden])').forEach((li) => {
+				const ar = parseFloat(li.style.getPropertyValue('--ar')) || 1.5;
+				const n = ar < 0.9 ? tall++ : wide++;
+				li.dataset.shape = ar < 0.9 ? 'tall' : n % 7 === 0 ? 'xl' : 'std';
+			});
 		}
-		const step = (dir: number) => grid.scrollBy({ left: dir * grid.clientWidth * 0.8, behavior: 'smooth' });
-		prevBtn?.addEventListener('click', () => step(-1));
-		nextBtn?.addEventListener('click', () => step(1));
-		grid.addEventListener('scroll', updateButtons, { passive: true });
-		new ResizeObserver(updateButtons).observe(grid);
-
-		// A mouse wheel scrolls the strip sideways; at either end the page scrolls as normal
-		grid.addEventListener(
-			'wheel',
-			(event) => {
-				if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.ctrlKey) return;
-				const atStart = grid.scrollLeft <= 0 && event.deltaY < 0;
-				const atEnd = grid.scrollLeft >= maxScroll() - 1 && event.deltaY > 0;
-				if (atStart || atEnd) return;
-				event.preventDefault();
-				grid.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 32 : 1);
-			},
-			{ passive: false },
-		);
-		const layout = () => {
-			grid.scrollLeft = 0;
-			updateButtons();
-		};
-		const relayout = updateButtons;
-		layout();
+		const relayout = layout;
 
 		// Previews fade in as they load; uploads with no stored size take their shape from the preview
 		grid.querySelectorAll<HTMLImageElement>('img[data-fade]').forEach((img) => {

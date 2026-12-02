@@ -71,73 +71,27 @@
 	font-weight: 700;
 }
 
-/* Horizontal strip: one row of same-height prints, scrolls sideways edge to edge */
-.strip-wrap {
-	position: relative;
-	/* Break out of the centred column so the strip runs the full width of the screen */
-	margin-inline: calc(50% - 50vw);
+/* Mosaic: a 12-column grid of square cells. Prints take different shapes and the grid packs them with no gaps. */
+.g-wrap {
+	container-type: inline-size;
 }
 .grid {
-	--h: min(68vh, 720px);
-	--gap: 8px;
+	--cols: 12;
+	--gap: 6px;
 	list-style: none;
 	margin: 0;
-	padding: 0 var(--gutter) 0.9rem;
-	display: flex;
-	flex-wrap: nowrap;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+	/* Each row is as tall as a column is wide, so a 3 x 2 print is exactly 3:2 */
+	grid-auto-rows: calc((100cqi - (var(--cols) - 1) * var(--gap)) / var(--cols));
+	grid-auto-flow: row dense;
 	gap: var(--gap);
-	height: calc(var(--h) + 0.9rem);
-	overflow-x: auto;
-	overflow-y: hidden;
-	overscroll-behavior-x: contain;
-	scroll-snap-type: x proximity;
-	scroll-padding-inline: var(--gutter);
-	scrollbar-width: thin;
-	scrollbar-color: var(--accent) transparent;
-	outline: none;
 }
-.grid::after {
-	/* Keeps the right-hand gutter after the last print */
-	content: "";
-	flex: none;
-	width: 1px;
-}
-.grid > li {
-	flex: none;
-	height: var(--h);
-	aspect-ratio: var(--ar);
-	scroll-snap-align: start;
-}
+.grid > li { grid-column: span 3; grid-row: span 2; min-width: 0; }      /* standard 3:2 */
+.grid > li[data-shape="xl"] { grid-column: span 6; grid-row: span 4; }   /* feature 3:2 */
+.grid > li[data-shape="tall"] { grid-column: span 3; grid-row: span 4; } /* portrait 3:4 */
 .grid > li[hidden] {
-	display: none;
-}
-.strip-btn {
-	position: absolute;
-	top: calc(50% - 0.45rem);
-	z-index: 2;
-	translate: 0 -50%;
-	width: 3rem;
-	height: 3rem;
-	border-radius: 50%;
-	border: 1px solid rgba(255, 255, 255, 0.4);
-	background: rgba(0, 0, 0, 0.45);
-	backdrop-filter: blur(8px);
-	color: #fff;
-	font: 700 1.8rem/1 var(--text);
-	cursor: pointer;
-	transition: background 0.2s, transform 0.2s;
-}
-.strip-btn:hover {
-	background: var(--accent);
-	color: var(--accent-ink);
-}
-.strip-btn.prev {
-	left: max(0.5rem, calc(var(--gutter) - 1.5rem));
-}
-.strip-btn.next {
-	right: max(0.5rem, calc(var(--gutter) - 1.5rem));
-}
-.strip-btn[hidden] {
 	display: none;
 }
 .tile {
@@ -232,15 +186,15 @@
 	background: rgba(255, 255, 255, 0.32);
 }
 
-/* Prints slide in as the strip scrolls, where the browser supports it */
+/* Prints rise in as you scroll, where the browser supports it */
 @keyframes g-reveal {
-	from { opacity: 0.2; transform: translateX(2rem); }
+	from { opacity: 0; transform: translateY(1.5rem); }
 }
-@supports (animation-timeline: view(inline)) {
+@supports (animation-timeline: view()) {
 	.grid > li {
 		animation: g-reveal linear both;
-		animation-timeline: view(inline);
-		animation-range: entry 0% entry 60%;
+		animation-timeline: view();
+		animation-range: entry 0% entry 30%;
 	}
 }
 
@@ -305,10 +259,10 @@
 }
 
 @media (max-width: 40rem) {
-	.grid { --h: min(62svh, 520px); --gap: 6px; }
+	/* Phones: 6 columns, so prints sit two across and features go full width */
+	.grid { --cols: 6; --gap: 4px; }
 	.tile { border-radius: 2px; }
 	.tile-cap { display: none; }
-	.strip-btn { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.grid > li { animation: none !important; }
