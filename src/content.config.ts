@@ -53,6 +53,7 @@ const gallery = defineCollection({
 		title: z.string(),
 		kind: z.enum(["image", "video"]).default("image"),
 		image: z.string().nullish(),
+		thumb: z.string().nullish(),
 		alt: z.string().nullish(),
 		video_url: z.string().nullish(),
 		video_file: z.string().nullish(),

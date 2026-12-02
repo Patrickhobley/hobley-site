@@ -40,7 +40,7 @@ export async function getGallery() {
 			caption: data.caption ?? "",
 			alt: data.alt || data.title,
 			image: data.image || null,
-			thumb: data.image || videoThumb(data.video_url) || null,
+			thumb: data.thumb || data.image || videoThumb(data.video_url) || null,
 			embed: embedUrl(data.video_url),
 			videoFile: data.video_file || null,
 			featured: data.featured,
