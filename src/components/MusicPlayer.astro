@@ -1,23 +1,34 @@
 ---
-// Miami theme radio. Sits centred at the bottom of each page (on the home page, under the social icons).
+// Theme radio. Sits centred at the bottom of each page (on the home page, under the social icons).
+// Miami (gta) and Winter each have their own station, set in /admin (Music player).
 // Plays an uploaded audio file if there is one (full song), otherwise a Spotify song, playlist or album in Spotify's player.
-// Both are set in /admin (Music player).
 import music from '../content/music.json';
+import musicWinter from '../content/music-winter.json';
 
-const m = music as { title: string; artist: string; audio?: string; spotify?: string };
-const audio = m.audio || '';
-const sp = /(track|playlist|album)\/([A-Za-z0-9]{22})/.exec(m.spotify ?? '');
-const kind = sp?.[1] ?? '';
-const id = sp?.[2] ?? '';
-const mode = audio ? 'audio' : id ? 'spotify' : '';
+type Station = { title: string; artist: string; audio?: string; spotify?: string };
+const stations = (
+	[
+		['gta', music],
+		['winter', musicWinter],
+	] as [string, Station][]
+)
+	.map(([key, m]) => {
+		const audio = m.audio || '';
+		const sp = /(track|playlist|album)\/([A-Za-z0-9]{22})/.exec(m.spotify ?? '');
+		const kind = sp?.[1] ?? '';
+		const id = sp?.[2] ?? '';
+		return { key, m, audio, kind, id, mode: audio ? 'audio' : id ? 'spotify' : '' };
+	})
+	.filter((s) => s.mode);
 ---
 
 {
-	mode && (
+	stations.map(({ key, m, audio, kind, id, mode }) => (
 		<section
 			class={`player mode-${mode}`}
 			aria-label="Music player"
 			data-player
+			data-for={key}
 			data-mode={mode}
 			data-kind={kind}
 			data-spotify={id}
@@ -51,11 +62,11 @@ const mode = audio ? 'audio' : id ? 'spotify' : '';
 			{audio && <audio src={audio} preload="none" loop data-audio />}
 			{mode === 'spotify' && (
 				<div class="sp-slot">
-					<div id="sp-embed" />
+					<div id={`sp-embed-${key}`} />
 				</div>
 			)}
 		</section>
-	)
+	))
 }
 
 <style>
@@ -72,7 +83,8 @@ const mode = audio ? 'audio' : id ? 'spotify' : '';
 		color: #fff;
 		overflow: hidden;
 	}
-	:global(html[data-theme='gta']) .player {
+	:global(html[data-theme='gta']) .player[data-for='gta'],
+	:global(html[data-theme='winter']) .player[data-for='winter'] {
 		display: block;
 	}
 	/* sunset stripes along the top edge, like the rest of the theme */
@@ -182,11 +194,48 @@ const mode = audio ? 'audio' : id ? 'spotify' : '';
 	@media (prefers-reduced-motion: reduce) {
 		.eq i { animation: none !important; }
 	}
+
+	/* Winter station: frosted glass, ice and snow */
+	.player[data-for='winter'] {
+		background: linear-gradient(165deg, rgba(30, 63, 102, 0.75), rgba(10, 22, 40, 0.9));
+		border: 1.5px solid rgba(207, 239, 255, 0.6);
+		box-shadow: 0 0 30px rgba(159, 227, 255, 0.3), 0 10px 30px rgba(0, 0, 0, 0.4);
+		backdrop-filter: blur(8px);
+	}
+	.player[data-for='winter']::before {
+		background: repeating-linear-gradient(90deg, #ffffff 0 14px, #c8102e 14px 28px);
+		opacity: 0.85;
+	}
+	.player[data-for='winter'] .eq i {
+		background: linear-gradient(to top, #9fe3ff, #ffffff);
+	}
+	.player[data-for='winter'] .pl-now {
+		color: #9fe3ff;
+	}
+	.player[data-for='winter'] .pl-title {
+		background: linear-gradient(90deg, #ffffff, #cfefff 60%, #9fe3ff);
+		-webkit-background-clip: text;
+		background-clip: text;
+	}
+	.player[data-for='winter'] .pl-title span {
+		color: #a9c3dc;
+		-webkit-text-fill-color: #a9c3dc;
+	}
+	.player[data-for='winter'] .pl-btn {
+		color: #0a1628;
+		background: linear-gradient(135deg, #ffffff, #9fe3ff);
+		box-shadow: 0 0 18px rgba(159, 227, 255, 0.6);
+	}
+	.player[data-for='winter'] .sp-slot {
+		background: #0a1628;
+		box-shadow: 0 0 0 1.5px rgba(207, 239, 255, 0.5);
+	}
 </style>
 
 <script>
-	const root = document.querySelector<HTMLElement>('[data-player]');
-	const gta = document.documentElement.dataset.theme === 'gta';
+	const theme = document.documentElement.dataset.theme || '';
+	const root = theme ? document.querySelector<HTMLElement>(`[data-player][data-for="${theme}"]`) : null;
+	const gta = !!root;
 
 	if (root && gta) {
 		const win = window as any;
@@ -214,7 +263,7 @@ const mode = audio ? 'audio' : id ? 'spotify' : '';
 			};
 			win.onSpotifyIframeApiReady = (api: any) => {
 				api.createController(
-					document.getElementById('sp-embed'),
+					document.getElementById(`sp-embed-${theme}`),
 					{
 						uri: `spotify:${kind}:${root.dataset.spotify}`,
 						width: '100%',
