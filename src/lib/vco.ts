@@ -10,7 +10,10 @@ const NAMES: Record<string, string> = {
 	'ZAC POLANSKI': 'Zac Polanski', 'OTHER': 'Around the festival',
 };
 
-export const groups = list.trim().split('\n').map((line) => {
+const folders = list.trim().split('\n').map((line) => {
 	const [key, ids] = line.split(':');
 	return { name: NAMES[key] ?? key, ids: ids.trim().split(' ') };
 });
+
+// "Around the festival" goes first, then the artists.
+export const groups = [...folders].sort((a, b) => Number(b.name === NAMES.OTHER) - Number(a.name === NAMES.OTHER));
