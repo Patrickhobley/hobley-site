@@ -15,7 +15,7 @@ const presets = [3, 5, 10, 20];
 		<header class="donate-head">
 			<h1>Donate</h1>
 			<p>Every bit helps keep the cameras rolling. Thank you!</p>
-			<div class="stripes" aria-hidden="true"><span></span><span></span><span></span></div>
+			{ready && <div class="stripes" aria-hidden="true"><span></span><span></span><span></span></div>}
 		</header>
 
 		{
@@ -61,8 +61,8 @@ const presets = [3, 5, 10, 20];
 					<p class="status" id="status" role="status"></p>
 				</form>
 			) : (
-				<div class="donate-card">
-					<p>Card and PayPal donations are coming soon. For now you can donate through PayPal.me:</p>
+				// Until the PayPal keys are added in Cloudflare, only the PayPal.me button shows.
+				<div class="donate-plain">
 					<a class="pay-btn" href="https://paypal.com/paypalme/hobley" target="_blank" rel="noopener noreferrer">
 						Donate with PayPal
 					</a>
@@ -118,6 +118,7 @@ const presets = [3, 5, 10, 20];
 		text-decoration: none;
 	}
 	.pay-btn:hover { background: var(--ink); color: var(--paper); }
+	.donate-plain { max-width: 20rem; margin: 0 auto; }
 	.donate-card {
 		background: var(--paper);
 		color: var(--ink-on-paper);
