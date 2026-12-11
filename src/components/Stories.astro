@@ -1,0 +1,28 @@
+---
+import Icon from './Icon.astro';
+import Verified from './Verified.astro';
+import profile from '../content/profile.json';
+---
+
+<!-- Story viewer opened from the highlight circles (see scripts/stories.ts) -->
+<dialog id="stories" aria-label="Stories">
+	<div class="st-wrap">
+		<div class="st-bg" id="st-bg" aria-hidden="true"></div>
+		<div class="st-bars" id="st-bars" aria-hidden="true"></div>
+		<header class="st-head">
+			<span class="st-av"><img id="st-av" src={profile.avatar} alt="" width="36" height="36" /></span>
+			<div class="st-who">
+				<b>{profile.name} <Verified /></b>
+				<span id="st-sub"></span>
+			</div>
+			<button type="button" id="st-close" aria-label="Close stories"><Icon name="close" /></button>
+		</header>
+		<img id="st-img" alt="" />
+		<button type="button" id="st-prev" class="st-zone st-left" aria-label="Previous photo"></button>
+		<button type="button" id="st-next" class="st-zone st-right" aria-label="Next photo"></button>
+		<div class="st-foot">
+			<p id="st-cap"></p>
+			<a id="st-more" class="st-more" href="/gallery/">See all photos</a>
+		</div>
+	</div>
+</dialog>

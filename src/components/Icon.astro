@@ -1,13 +1,14 @@
 ---
 // Small outline icons used by the gallery. They inherit the text colour.
 interface Props {
-	name: 'heart' | 'share' | 'expand' | 'close' | 'prev' | 'next' | 'feed' | 'grid' | 'up' | 'back';
+	name: 'heart' | 'bookmark' | 'share' | 'expand' | 'close' | 'prev' | 'next' | 'feed' | 'grid' | 'up' | 'back';
 }
 const { name } = Astro.props;
 ---
 
 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
 	{name === 'heart' && <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />}
+	{name === 'bookmark' && <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />}
 	{name === 'share' && <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />}
 	{name === 'expand' && <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />}
 	{name === 'close' && <path d="M5 5l14 14M19 5 5 19" />}
