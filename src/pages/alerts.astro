@@ -353,6 +353,15 @@
 					return 1400;
 				},
 			};
+			// Browsers keep sound off until the page is tapped once; this switches it back on after that tap.
+			const unlock = () => {
+				try {
+					ctx().resume();
+				} catch {}
+			};
+			window.addEventListener('pointerdown', unlock);
+			window.addEventListener('keydown', unlock);
+
 			async function soundLoop() {
 				for (;;) {
 					try {
@@ -361,6 +370,7 @@
 							const out = await res.json();
 							const fx = res.ok && out.next ? EFFECTS[out.next.sound] : null;
 							if (fx) {
+								await ctx().resume().catch(() => {});
 								await sleep(fx());
 								continue;
 							}

@@ -41,8 +41,8 @@ export const POST: APIRoute = async ({ url, request, locals }) => {
 
 	if (body.action === "done") {
 		await env.DB.prepare("UPDATE donations SET shown_at = ? WHERE id = ?").bind(now, String(body.id || "")).run();
-		// Test alerts are not kept
-		await env.DB.prepare("DELETE FROM donations WHERE status = 'test' AND shown_at IS NOT NULL").run();
+		// Test alerts are not kept, but wait a few minutes so the voice can still be made for this one
+		await env.DB.prepare("DELETE FROM donations WHERE status = 'test' AND shown_at IS NOT NULL AND shown_at < ?").bind(now - 5 * 60_000).run();
 		return json({ ok: true });
 	}
 
