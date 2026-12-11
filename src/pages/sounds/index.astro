@@ -1,76 +1,176 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { SOUNDS } from '../../lib/sounds';
+import { CHARACTERS, MAX_TTS, SOUNDS, VOICES, VOICE_FX_LIST, VOICE_MEMES } from '../../lib/sounds';
 
 export const prerender = false;
 ---
 
-<Base title="Soundboard" description="Press a button and it plays live on Patrick's stream.">
+<Base title="Soundboard" description="Press a button or type a message and it plays live on Patrick's stream.">
 	<div class="sb">
 		<header>
 			<h1>Soundboard</h1>
-			<p>Press a button and it plays live on the stream.</p>
+			<p>Press a button or type a message and it plays live on the stream.</p>
+			<label class="preview"><input type="checkbox" id="preview" checked /> Also play sounds here</label>
 		</header>
-		<div class="pads">
-			{SOUNDS.map((s) => (
-				<button type="button" class="pad" data-sound={s.id}>
-					<span class="emoji" aria-hidden="true">{s.emoji}</span>
-					<span>{s.label}</span>
-				</button>
-			))}
-		</div>
+
+		<section class="tts" aria-labelledby="tts-h">
+			<h2 id="tts-h">Say something</h2>
+			<form id="tts-form">
+				<label class="sr-only" for="tts-text">Message</label>
+				<textarea id="tts-text" maxlength={MAX_TTS} rows="2" placeholder="Type what the voice should say…"></textarea>
+				<div class="count"><span id="tts-count">0</span>/{MAX_TTS}</div>
+
+				<p class="mini">Characters</p>
+				<div class="chips" id="chars">
+					{CHARACTERS.map((c) => (
+						<button type="button" class="chip" data-voice={c.voice} data-fx={c.fx}>{c.label}</button>
+					))}
+				</div>
+
+				<div class="selects">
+					<label>Voice
+						<select id="tts-voice">
+							{VOICES.map((v) => <option value={v.id}>{v.label}</option>)}
+						</select>
+					</label>
+					<label>Effect
+						<select id="tts-fx">
+							{VOICE_FX_LIST.map((f) => <option value={f.id}>{f.label}</option>)}
+						</select>
+					</label>
+				</div>
+				<button type="submit" class="send">Send to stream</button>
+			</form>
+
+			<p class="mini">Voice memes</p>
+			<div class="chips" id="memes">
+				{VOICE_MEMES.map((m) => <button type="button" class="chip meme" data-text={m}>{m}</button>)}
+			</div>
+		</section>
+
+		<section aria-labelledby="fx-h">
+			<h2 id="fx-h">Sound effects</h2>
+			<div class="pads">
+				{SOUNDS.map((s) => (
+					<button type="button" class="pad" data-sound={s.id}>
+						<span class="emoji" aria-hidden="true">{s.emoji}</span>
+						<span>{s.label}</span>
+					</button>
+				))}
+			</div>
+		</section>
 		<p class="status" id="status" role="status"></p>
+		<p class="rules">Keep it friendly: rude words get bleeped, and there's a short wait between sounds.</p>
 	</div>
 
 	<style>
-		.sb { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; text-align: center; }
+		.sb { max-width: 760px; margin: 0 auto; padding: 24px 16px 90px; text-align: center; }
 		h1 { margin: 0 0 6px; }
-		.pads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 24px; }
-		@media (min-width: 520px) { .pads { grid-template-columns: repeat(4, 1fr); } }
-		.pad { font: inherit; font-weight: 800; padding: 22px 8px; border: 3px solid #151515; border-radius: 14px; background: #fff; color: #151515; cursor: pointer; box-shadow: 5px 5px 0 rgba(0,0,0,.4); display: grid; gap: 6px; justify-items: center; transition: transform .08s, box-shadow .08s; }
-		.pad .emoji { font-size: 34px; }
-		.pad:active, .pad.hit { transform: translate(4px, 4px); box-shadow: 1px 1px 0 rgba(0,0,0,.4); background: #f2b632; }
-		.pad:disabled { opacity: .5; cursor: wait; }
-		.status { min-height: 1.5em; margin-top: 18px; font-weight: 700; }
+		h2 { margin: 32px 0 12px; font-size: 22px; }
+		.preview { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; margin-top: 6px; }
+		.tts { background: #fff; border: 3px solid #151515; border-radius: 16px; padding: 4px 18px 20px; box-shadow: 5px 5px 0 rgba(0,0,0,.4); margin-top: 22px; }
+		textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; padding: 12px; border: 2px solid #151515; border-radius: 10px; resize: vertical; }
+		.count { text-align: right; font-size: 13px; opacity: .7; }
+		.mini { margin: 14px 0 6px; font-weight: 800; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; text-align: left; }
+		.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+		.chip { font: inherit; font-size: 14px; font-weight: 700; padding: 7px 12px; border: 2px solid #151515; border-radius: 999px; background: #f6f4ef; color: #151515; cursor: pointer; }
+		.chip.on { background: #f2b632; }
+		.selects { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; text-align: left; font-weight: 700; font-size: 14px; }
+		.selects select { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 9px; border: 2px solid #151515; border-radius: 8px; background: #fff; }
+		.send { margin-top: 16px; width: 100%; font: inherit; font-weight: 800; font-size: 18px; padding: 14px; border: 3px solid #151515; border-radius: 12px; background: #c8401a; color: #fff; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); }
+		.pads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+		@media (min-width: 560px) { .pads { grid-template-columns: repeat(5, 1fr); } }
+		.pad { font: inherit; font-weight: 800; font-size: 14px; padding: 16px 6px; border: 3px solid #151515; border-radius: 14px; background: #fff; color: #151515; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); display: grid; gap: 4px; justify-items: center; transition: transform .08s, box-shadow .08s; }
+		.pad .emoji { font-size: 28px; }
+		.pad:active, .pad.hit { transform: translate(3px, 3px); box-shadow: 1px 1px 0 rgba(0,0,0,.4); background: #f2b632; }
+		button:disabled { opacity: .5; cursor: wait; }
+		.status { position: sticky; bottom: 12px; min-height: 1.5em; margin-top: 18px; font-weight: 800; background: #151515; color: #fff; border-radius: 999px; padding: 10px 16px; }
+		.status:empty { visibility: hidden; }
+		.rules { font-size: 13px; opacity: .7; }
+		.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 	</style>
 
 	<script>
-		const status = document.getElementById('status')!;
-		const pads = [...document.querySelectorAll<HTMLButtonElement>('.pad')];
+		import { makeFx } from '../../lib/fx';
+
+		const $ = (id: string) => document.getElementById(id)!;
+		const status = $('status');
+		const all = () => [...document.querySelectorAll<HTMLButtonElement>('.pad, .send, .meme')];
 		let cooling = false;
+		let audio: AudioContext | null = null;
+		const fx = makeFx(() => (audio ||= new AudioContext()), () => 0.8);
 
 		function cooldown(seconds: number) {
 			cooling = true;
-			pads.forEach((p) => (p.disabled = true));
+			all().forEach((b) => (b.disabled = true));
 			let left = seconds;
 			const tick = () => {
 				if (left <= 0) {
 					cooling = false;
-					pads.forEach((p) => (p.disabled = false));
+					all().forEach((b) => (b.disabled = false));
+					status.textContent = '';
 					return;
 				}
 				status.textContent = `Ready again in ${left}s`;
 				left -= 1;
 				setTimeout(tick, 1000);
 			};
-			tick();
+			setTimeout(tick, 1500);
 		}
 
-		pads.forEach((pad) =>
-			pad.addEventListener('click', async () => {
+		async function send(body: object, label: string) {
+			if (cooling) return;
+			status.textContent = 'Sending…';
+			try {
+				const res = await fetch('/api/sounds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+				const out = await res.json().catch(() => ({}));
+				status.textContent = res.ok ? `${label} sent! Listen on the stream.` : out.error || 'Something went wrong.';
+				if (res.ok || out.wait) cooldown(Number(out.wait) || 8);
+				return res.ok;
+			} catch {
+				status.textContent = 'Could not reach the stream.';
+			}
+		}
+
+		document.querySelectorAll<HTMLButtonElement>('.pad').forEach((pad) =>
+			pad.addEventListener('click', () => {
 				if (cooling) return;
 				pad.classList.add('hit');
 				setTimeout(() => pad.classList.remove('hit'), 200);
-				status.textContent = 'Sending…';
-				try {
-					const res = await fetch('/api/sounds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sound: pad.dataset.sound }) });
-					const out = await res.json().catch(() => ({}));
-					status.textContent = res.ok ? 'Sent! Listen for it on the stream.' : out.error || 'Something went wrong.';
-					cooldown(Number(out.wait) || 8);
-				} catch {
-					status.textContent = 'Could not reach the stream.';
-				}
+				if (($('preview') as HTMLInputElement).checked) fx[pad.dataset.sound!]?.();
+				send({ sound: pad.dataset.sound }, pad.textContent!.trim());
 			}),
 		);
+
+		const text = $('tts-text') as HTMLTextAreaElement;
+		const voice = $('tts-voice') as HTMLSelectElement;
+		const effect = $('tts-fx') as HTMLSelectElement;
+		text.addEventListener('input', () => ($('tts-count').textContent = String(text.value.length)));
+
+		$('chars').addEventListener('click', (e) => {
+			const b = (e.target as HTMLElement).closest('button');
+			if (!b) return;
+			document.querySelectorAll('#chars .chip').forEach((c) => c.classList.toggle('on', c === b));
+			voice.value = b.dataset.voice!;
+			effect.value = b.dataset.fx!;
+		});
+		[voice, effect].forEach((s) => s.addEventListener('change', () => document.querySelectorAll('#chars .chip').forEach((c) => c.classList.remove('on'))));
+
+		$('tts-form').addEventListener('submit', async (e) => {
+			e.preventDefault();
+			if (!text.value.trim()) {
+				status.textContent = 'Type something to say.';
+				return;
+			}
+			if (await send({ text: text.value, voice: voice.value, fx: effect.value }, 'Message')) {
+				text.value = '';
+				$('tts-count').textContent = '0';
+			}
+		});
+
+		$('memes').addEventListener('click', (e) => {
+			const b = (e.target as HTMLElement).closest('button');
+			if (b) send({ text: b.dataset.text, voice: voice.value, fx: effect.value }, `"${b.dataset.text}"`);
+		});
 	</script>
 </Base>
