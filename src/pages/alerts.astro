@@ -280,6 +280,19 @@
 				await playVoice(ctx(), buf, item.fx || 'normal', volume);
 			}
 
+			// Visitor voice notes: fetched once (the server deletes it), then played.
+			async function playNote(item: any) {
+				for (let i = 0; i < 4; i++) {
+					const res = await fetch(`/api/sounds/voice?key=${encodeURIComponent(key)}&id=${encodeURIComponent(item.id)}`, { cache: 'no-store' });
+					if (res.ok) {
+						const buf = await ctx().decodeAudioData(await res.arrayBuffer());
+						await playVoice(ctx(), buf, 'normal', volume);
+						return;
+					}
+					await sleep(1000); // it may still be uploading
+				}
+			}
+
 			// Browsers keep sound off until the page is tapped once; this switches it back on after that tap.
 			const unlock = () => {
 				try {
@@ -299,6 +312,7 @@
 							if (item) {
 								await ctx().resume().catch(() => {});
 								if (item.sound === 'tts') await sayMessage(item).catch(() => {});
+								else if (item.sound === 'voice') await playNote(item).catch(() => {});
 								else if (EFFECTS[item.sound]) await sleep(EFFECTS[item.sound]());
 								continue;
 							}

@@ -142,7 +142,10 @@ export async function ensureSoundTable(db: any) {
 	ready = true;
 }
 
-export type SoundRequest = { sound?: string; text?: string; voice?: string; fx?: string };
+export type SoundRequest = { sound?: string; text?: string; voice?: string; fx?: string; voiceNote?: boolean };
+
+export const MAX_NOTE_SECONDS = 15;
+export const MAX_NOTE_BYTES = 400_000;
 
 /** Queues one sound or spoken message. Returns an error message and wait time if the visitor is over the limit. */
 export async function queueSound(db: any, req: SoundRequest, ip: string, salt: string) {
@@ -151,7 +154,9 @@ export async function queueSound(db: any, req: SoundRequest, ip: string, salt: s
 	let text: string | null = null;
 	let voice: string | null = null;
 	let fx: string | null = null;
-	if (isTts) {
+	if (req.voiceNote) {
+		sound = "voice";
+	} else if (isTts) {
 		text = cleanText(req.text, MAX_TTS);
 		if (!text) return { ok: false as const, status: 400, error: "Type something to say.", wait: 0 };
 		voice = VOICE_IDS.includes(req.voice || "") ? req.voice! : "helios";
@@ -175,9 +180,10 @@ export async function queueSound(db: any, req: SoundRequest, ip: string, salt: s
 	if ((waiting?.n ?? 0) >= MAX_WAITING) {
 		return { ok: false as const, status: 429, error: "The stream is busy. Try again in a moment.", wait: 10 };
 	}
+	const id = crypto.randomUUID();
 	await db
 		.prepare("INSERT INTO sound_events (id, sound, who, created_at, text, voice, fx) VALUES (?, ?, ?, ?, ?, ?, ?)")
-		.bind(crypto.randomUUID(), sound, who, now, text, voice, fx)
+		.bind(id, sound, who, now, text, voice, fx)
 		.run();
-	return { ok: true as const, wait: 0 };
+	return { ok: true as const, wait: 0, id };
 }

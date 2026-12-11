@@ -51,6 +51,17 @@ export const prerender = false;
 			</div>
 		</section>
 
+		<section class="tts" aria-labelledby="vn-h">
+			<h2 id="vn-h">Send a voice note</h2>
+			<p class="small">Up to 15 seconds. It plays once on the stream and is then deleted.</p>
+			<div class="actions">
+				<button type="button" class="hear" id="vn-rec">🎙️ Record</button>
+				<button type="button" class="send" id="vn-send" disabled>Send voice note</button>
+			</div>
+			<audio id="vn-play" controls hidden></audio>
+			<p class="small" id="vn-time"></p>
+		</section>
+
 		<section aria-labelledby="fx-h">
 			<h2 id="fx-h">Sound effects</h2>
 			<div class="pads">
@@ -91,6 +102,9 @@ export const prerender = false;
 		button:disabled { opacity: .5; cursor: wait; }
 		.status { position: sticky; bottom: 12px; min-height: 1.5em; margin-top: 18px; font-weight: 800; background: #151515; color: #fff; border-radius: 999px; padding: 10px 16px; }
 		.status:empty { visibility: hidden; }
+		.small { font-size: 14px; opacity: .8; margin: 0 0 6px; }
+		#vn-play { width: 100%; margin-top: 12px; }
+		#vn-rec.live { background: #c8401a; color: #fff; }
 		.rules { font-size: 13px; opacity: .7; }
 		.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 	</style>
@@ -201,6 +215,72 @@ export const prerender = false;
 			}
 			previewing = false;
 			btn.disabled = false;
+		});
+
+		// --- Voice notes ---
+		let rec: MediaRecorder | null = null;
+		let note: Blob | null = null;
+		let stopTimer = 0;
+		const recBtn = $('vn-rec') as HTMLButtonElement;
+		const sendBtn = $('vn-send') as HTMLButtonElement;
+		const player = $('vn-play') as HTMLAudioElement;
+
+		recBtn.addEventListener('click', async () => {
+			if (rec && rec.state === 'recording') {
+				rec.stop();
+				return;
+			}
+			try {
+				const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+				const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+				rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 48000 } : undefined);
+				const parts: Blob[] = [];
+				rec.ondataavailable = (e) => e.data.size && parts.push(e.data);
+				rec.onstop = () => {
+					clearInterval(stopTimer);
+					stream.getTracks().forEach((t) => t.stop());
+					note = new Blob(parts, { type: rec!.mimeType.split(';')[0] });
+					player.src = URL.createObjectURL(note);
+					player.hidden = false;
+					sendBtn.disabled = false;
+					recBtn.classList.remove('live');
+					recBtn.textContent = '🎙️ Record again';
+					$('vn-time').textContent = 'Have a listen, then send it.';
+				};
+				rec.start();
+				recBtn.classList.add('live');
+				recBtn.textContent = '⏹ Stop';
+				sendBtn.disabled = true;
+				let left = 15;
+				$('vn-time').textContent = `Recording… ${left}s left`;
+				stopTimer = window.setInterval(() => {
+					left -= 1;
+					$('vn-time').textContent = `Recording… ${left}s left`;
+					if (left <= 0 && rec?.state === 'recording') rec.stop();
+				}, 1000);
+			} catch {
+				status.textContent = 'Allow the microphone to record a voice note.';
+			}
+		});
+
+		sendBtn.addEventListener('click', async () => {
+			if (!note) return;
+			sendBtn.disabled = true;
+			status.textContent = 'Sending voice note…';
+			try {
+				const res = await fetch('/api/sounds/voice', { method: 'POST', headers: { 'content-type': note.type || 'audio/webm' }, body: note });
+				const out = await res.json().catch(() => ({}));
+				status.textContent = res.ok ? 'Voice note sent! Listen on the stream.' : out.error || 'Something went wrong.';
+				if (res.ok) {
+					note = null;
+					player.hidden = true;
+					recBtn.textContent = '🎙️ Record';
+					$('vn-time').textContent = '';
+				} else sendBtn.disabled = false;
+			} catch {
+				status.textContent = 'Could not reach the stream.';
+				sendBtn.disabled = false;
+			}
 		});
 
 		$('memes').addEventListener('click', (e) => {
