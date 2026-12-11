@@ -60,7 +60,7 @@ export const prerender = false;
 			</div>
 		</section>
 		<p class="status" id="status" role="status"></p>
-		<p class="rules">Keep it friendly: rude words get bleeped, and there's a short wait between sounds.</p>
+		<p class="rules">Keep it friendly: rude words get bleeped.</p>
 	</div>
 
 	<style>
@@ -125,7 +125,7 @@ export const prerender = false;
 				const res = await fetch('/api/sounds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 				const out = await res.json().catch(() => ({}));
 				status.textContent = res.ok ? `${label} sent! Listen on the stream.` : out.error || 'Something went wrong.';
-				if (res.ok || out.wait) cooldown(Number(out.wait) || 8);
+				if (!res.ok && out.wait) cooldown(Number(out.wait));
 				return res.ok;
 			} catch {
 				status.textContent = 'Could not reach the stream.';

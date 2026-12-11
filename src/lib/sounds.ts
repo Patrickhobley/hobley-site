@@ -95,9 +95,7 @@ export const CHARACTERS = [
 export const SOUND_IDS: string[] = SOUNDS.map((s) => s.id);
 export const MAX_TTS = 120;
 
-const COOLDOWN_MS = 8_000; // one sound per visitor every 8 seconds
-const TTS_COOLDOWN_MS = 30_000; // one spoken message per visitor every 30 seconds
-const HOURLY_LIMIT = 30; // per visitor
+const HOURLY_LIMIT = 120; // per visitor, so one person can't run up the voice bill
 const MAX_WAITING = 12; // total queue length, so a crowd can't bury the stream
 
 let ready = false;
@@ -126,7 +124,7 @@ export async function ensureSoundTable(db: any) {
 
 export type SoundRequest = { sound?: string; text?: string; voice?: string; fx?: string };
 
-/** Queues one sound or spoken message. Returns an error message and wait time if the visitor is going too fast. */
+/** Queues one sound or spoken message. Returns an error message and wait time if the visitor is over the limit. */
 export async function queueSound(db: any, req: SoundRequest, ip: string, salt: string) {
 	const isTts = typeof req.text === "string";
 	let sound = "tts";
@@ -149,16 +147,6 @@ export async function queueSound(db: any, req: SoundRequest, ip: string, salt: s
 
 	await db.prepare("DELETE FROM sound_events WHERE created_at < ?").bind(now - 24 * 3600_000).run();
 
-	const last: any = await db.prepare("SELECT MAX(created_at) AS t FROM sound_events WHERE who = ?").bind(who).first();
-	if (last?.t && now - last.t < COOLDOWN_MS) {
-		return { ok: false as const, status: 429, error: "Easy! Wait a few seconds.", wait: Math.ceil((COOLDOWN_MS - (now - last.t)) / 1000) };
-	}
-	if (isTts) {
-		const lastTts: any = await db.prepare("SELECT MAX(created_at) AS t FROM sound_events WHERE who = ? AND sound = 'tts'").bind(who).first();
-		if (lastTts?.t && now - lastTts.t < TTS_COOLDOWN_MS) {
-			return { ok: false as const, status: 429, error: "One message every 30 seconds.", wait: Math.ceil((TTS_COOLDOWN_MS - (now - lastTts.t)) / 1000) };
-		}
-	}
 	const hour: any = await db.prepare("SELECT COUNT(*) AS n FROM sound_events WHERE who = ? AND created_at > ?").bind(who, now - 3600_000).first();
 	if ((hour?.n ?? 0) >= HOURLY_LIMIT) {
 		return { ok: false as const, status: 429, error: "That's plenty for now. Try again later.", wait: 600 };
@@ -171,5 +159,5 @@ export async function queueSound(db: any, req: SoundRequest, ip: string, salt: s
 		.prepare("INSERT INTO sound_events (id, sound, who, created_at, text, voice, fx) VALUES (?, ?, ?, ?, ?, ?, ?)")
 		.bind(crypto.randomUUID(), sound, who, now, text, voice, fx)
 		.run();
-	return { ok: true as const, wait: (isTts ? TTS_COOLDOWN_MS : COOLDOWN_MS) / 1000 };
+	return { ok: true as const, wait: 0 };
 }
