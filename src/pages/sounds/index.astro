@@ -39,7 +39,10 @@ export const prerender = false;
 						</select>
 					</label>
 				</div>
-				<button type="submit" class="send">Send to stream</button>
+				<div class="actions">
+					<button type="button" class="hear" id="tts-preview">▶ Preview</button>
+					<button type="submit" class="send">Send to stream</button>
+				</div>
 			</form>
 
 			<p class="mini">Voice memes</p>
@@ -77,7 +80,9 @@ export const prerender = false;
 		.chip.on { background: #f2b632; }
 		.selects { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; text-align: left; font-weight: 700; font-size: 14px; }
 		.selects select { display: block; width: 100%; margin-top: 4px; font: inherit; padding: 9px; border: 2px solid #151515; border-radius: 8px; background: #fff; }
-		.send { margin-top: 16px; width: 100%; font: inherit; font-weight: 800; font-size: 18px; padding: 14px; border: 3px solid #151515; border-radius: 12px; background: #c8401a; color: #fff; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); }
+		.actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 16px; }
+		.hear { font: inherit; font-weight: 800; font-size: 18px; padding: 14px; border: 3px solid #151515; border-radius: 12px; background: #fff; color: #151515; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); }
+		.send { width: 100%; font: inherit; font-weight: 800; font-size: 18px; padding: 14px; border: 3px solid #151515; border-radius: 12px; background: #c8401a; color: #fff; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); }
 		.pads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 		@media (min-width: 560px) { .pads { grid-template-columns: repeat(5, 1fr); } }
 		.pad { font: inherit; font-weight: 800; font-size: 14px; padding: 16px 6px; border: 3px solid #151515; border-radius: 14px; background: #fff; color: #151515; cursor: pointer; box-shadow: 4px 4px 0 rgba(0,0,0,.4); display: grid; gap: 4px; justify-items: center; transition: transform .08s, box-shadow .08s; }
@@ -91,7 +96,7 @@ export const prerender = false;
 	</style>
 
 	<script>
-		import { makeFx } from '../../lib/fx';
+		import { makeFx, playVoice } from '../../lib/fx';
 
 		const $ = (id: string) => document.getElementById(id)!;
 		const status = $('status');
@@ -166,6 +171,36 @@ export const prerender = false;
 				text.value = '';
 				$('tts-count').textContent = '0';
 			}
+		});
+
+		let previewing = false;
+		$('tts-preview').addEventListener('click', async () => {
+			if (previewing) return;
+			if (!text.value.trim()) {
+				status.textContent = 'Type something to preview.';
+				return;
+			}
+			previewing = true;
+			const btn = $('tts-preview') as HTMLButtonElement;
+			btn.disabled = true;
+			status.textContent = 'Making preview…';
+			try {
+				const c = (audio ||= new AudioContext());
+				await c.resume();
+				const res = await fetch('/api/sounds/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: text.value, voice: voice.value }) });
+				if (!res.ok) {
+					const out = await res.json().catch(() => ({}));
+					status.textContent = out.error || 'Preview failed.';
+				} else {
+					status.textContent = 'Playing preview (only you can hear this)';
+					await playVoice(c, await c.decodeAudioData(await res.arrayBuffer()), effect.value, 0.9);
+					status.textContent = '';
+				}
+			} catch {
+				status.textContent = 'Preview failed.';
+			}
+			previewing = false;
+			btn.disabled = false;
 		});
 
 		$('memes').addEventListener('click', (e) => {
