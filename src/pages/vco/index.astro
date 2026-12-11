@@ -1,0 +1,37 @@
+---
+import Base from '../../layouts/Base.astro';
+
+// Photos live in Google Drive; this page only shows and links to them.
+const FOLDER = '17zRFH8e8Vm2VdWdNC4SUXayExs7W1p09';
+---
+
+<Base title="VCO photos" description="Download your high resolution VCO photos by Patrick Hobley." scene={false} noindex>
+	<section class="vco" data-default={FOLDER}>
+		<h1>VCO photos</h1>
+		<p id="hello">Your high resolution photos are ready.</p>
+		<p><a class="vco-btn" id="open" href={`https://drive.google.com/drive/folders/${FOLDER}`} target="_blank" rel="noopener">Download high-res photos</a></p>
+		<p class="vco-help">The folder opens in Google Drive. For one photo, open it and press the download arrow. For several, select them, right-click and choose Download.</p>
+		<iframe id="grid" title="VCO photo previews" loading="lazy" src={`https://drive.google.com/embeddedfolderview?id=${FOLDER}#grid`}></iframe>
+		<p class="vco-help">Photos by Patrick Hobley</p>
+	</section>
+</Base>
+
+<script>
+	const q = new URLSearchParams(location.search);
+	const name = (q.get('for') || '').trim().slice(0, 60);
+	if (name) document.getElementById('hello')!.textContent = `Hi ${name}, your high resolution photos are ready.`;
+	// Another job can reuse this page with ?folder=<Drive folder ID>
+	const folder = q.get('folder') || '';
+	if (/^[\w-]{20,80}$/.test(folder)) {
+		(document.getElementById('open') as HTMLAnchorElement).href = `https://drive.google.com/drive/folders/${folder}`;
+		(document.getElementById('grid') as HTMLIFrameElement).src = `https://drive.google.com/embeddedfolderview?id=${folder}#grid`;
+	}
+</script>
+
+<style>
+	.vco { max-width: 64rem; margin: 0 auto; padding: 2rem var(--gutter); text-align: center; }
+	.vco h1 { font-family: var(--display); }
+	.vco-btn { display: inline-block; padding: 0.8rem 1.6rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
+	.vco-help { color: var(--mute); font-size: 1rem; max-width: var(--measure); margin-inline: auto; }
+	#grid { width: 100%; height: 70vh; border: 0; border-radius: 12px; background: #fff; color-scheme: light; }
+</style>
