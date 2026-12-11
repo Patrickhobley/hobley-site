@@ -63,7 +63,7 @@ const presets = [3, 5, 10, 20];
 			) : (
 				<div class="donate-card">
 					<p>Card and PayPal donations are coming soon. For now you can donate through PayPal.me:</p>
-					<a class="link-button featured" href="https://paypal.com/paypalme/hobley" target="_blank" rel="noopener noreferrer">
+					<a class="pay-btn" href="https://paypal.com/paypalme/hobley" target="_blank" rel="noopener noreferrer">
 						Donate with PayPal
 					</a>
 				</div>
@@ -73,7 +73,7 @@ const presets = [3, 5, 10, 20];
 		<div class="donate-card thanks" id="thanks" hidden>
 			<h2>Thank you!</h2>
 			<p>Your donation went through. Keep an eye on the stream.</p>
-			<a class="link-button" href="/">Back to hobley.me</a>
+			<a class="pay-btn" href="/">Back to hobley.me</a>
 		</div>
 	</div>
 </Base>
@@ -92,34 +92,32 @@ const presets = [3, 5, 10, 20];
 	}
 	.donate-head h1 {
 		font-family: var(--display);
-		font-weight: 400;
+		font-weight: 700;
+		letter-spacing: -0.03em;
 		font-size: clamp(2.6rem, 9vw, 3.6rem);
 		line-height: 1;
 		margin: 0 0 0.5rem;
-		color: var(--accent);
+		color: var(--ink);
 	}
 	.donate-head p {
 		margin: 0 0 1rem;
 		color: var(--mute);
 	}
-	.stripes {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-		width: 9rem;
-		margin: 0 auto;
+	.stripes { display: flex; justify-content: center; gap: 0.4rem; }
+	.stripes span { width: 1.6rem; height: 1.6rem; border-radius: 4px; background: var(--stripe-1); }
+	.stripes span:nth-child(2) { background: var(--stripe-2); }
+	.stripes span:nth-child(3) { background: var(--stripe-3); }
+	.pay-btn {
+		display: block;
+		padding: 0.9rem 1rem;
+		border-radius: 999px;
+		background: var(--accent);
+		color: var(--accent-ink);
+		font-weight: 800;
+		text-align: center;
+		text-decoration: none;
 	}
-	.stripes span {
-		height: 6px;
-		border-radius: 3px;
-		background: var(--stripe-1);
-	}
-	.stripes span:nth-child(2) {
-		background: var(--stripe-2);
-	}
-	.stripes span:nth-child(3) {
-		background: var(--stripe-3);
-	}
+	.pay-btn:hover { background: var(--ink); color: var(--paper); }
 	.donate-card {
 		background: var(--paper);
 		color: var(--ink-on-paper);
@@ -134,7 +132,7 @@ const presets = [3, 5, 10, 20];
 	}
 	.thanks h2 {
 		font-family: var(--display);
-		font-weight: 400;
+		font-weight: 700;
 		margin: 0;
 		font-size: 2rem;
 	}
@@ -171,16 +169,16 @@ const presets = [3, 5, 10, 20];
 		display: block;
 		text-align: center;
 		padding: 0.6rem 0.25rem;
-		border: 2px solid var(--ink-on-paper);
-		border-radius: 8px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
 		font-weight: 800;
 		cursor: pointer;
 		transition: background 0.15s, transform 0.15s;
 	}
 	.amount-pill input:checked + span {
 		background: var(--accent);
-		box-shadow: 3px 3px 0 var(--ink-on-paper);
-		transform: translate(-2px, -2px);
+		border-color: var(--accent);
+		color: var(--accent-ink);
 	}
 	.amount-pill input:focus-visible + span {
 		outline: 3px solid var(--stripe-2);
@@ -206,9 +204,9 @@ const presets = [3, 5, 10, 20];
 		font: inherit;
 		font-size: 1rem;
 		padding: 0.65rem 0.8rem;
-		border: 2px solid var(--ink-on-paper);
+		border: 1px solid var(--line);
 		border-radius: 8px;
-		background: #fffdf6;
+		background: var(--wall);
 		color: var(--ink-on-paper);
 	}
 	textarea {
@@ -235,7 +233,7 @@ const presets = [3, 5, 10, 20];
 	.status {
 		margin: 0;
 		font-weight: 700;
-		color: var(--stripe-3);
+		color: var(--accent);
 	}
 	.status:empty {
 		display: none;
