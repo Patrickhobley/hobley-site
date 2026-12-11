@@ -59,6 +59,32 @@ export function makeFx(ctx: () => AudioContext, vol: () => number): FxMap {
 		return end * 1000 + 200;
 	};
 
+	// Short synthetic reverb tail, made once
+	let verb: ConvolverNode | null = null;
+	const reverb = () => {
+		const c = ctx();
+		if (verb && verb.context === c) return verb;
+		verb = c.createConvolver();
+		const len = Math.floor(c.sampleRate * 2.2);
+		const ir = c.createBuffer(2, len, c.sampleRate);
+		for (let ch = 0; ch < 2; ch++) {
+			const d = ir.getChannelData(ch);
+			for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+		}
+		verb.buffer = ir;
+		verb.connect(out());
+		return verb;
+	};
+	const wet = (amount: number) => {
+		const g = ctx().createGain();
+		g.gain.value = amount;
+		g.connect(reverb());
+		const both = ctx().createGain();
+		both.connect(g);
+		both.connect(out());
+		return both;
+	};
+
 	return {
 		airhorn() {
 			const t = now();
@@ -67,10 +93,138 @@ export function makeFx(ctx: () => AudioContext, vol: () => number): FxMap {
 		},
 		vineboom() {
 			const t = now();
-			tone('sine', 90, 35, t, 1.6, 0.9);
-			tone('triangle', 180, 50, t, 0.6, 0.4);
-			noise(t, 0.12, 0.6, 150, 'lowpass');
-			return 1700;
+			const dest = wet(0.9);
+			tone('sine', 110, 40, t, 1.8, 0.9, dest);
+			tone('triangle', 220, 70, t, 0.9, 0.35, dest);
+			[523, 741, 1046].forEach((f) => tone('sine', f, f * 0.97, t, 1.2, 0.05, dest)); // metallic ring
+			noise(t, 0.08, 0.7, 180, 'lowpass');
+			return 2400;
+		},
+		metalpipe() {
+			const t = now();
+			const dest = wet(0.6);
+			[[431, 1], [1187, 0.6], [2310, 0.45], [3790, 0.3], [5120, 0.2]].forEach(([f, v], i) =>
+				tone('triangle', f, f * 0.995, t + i * 0.002, 2.4 - i * 0.3, 0.18 * v, dest),
+			);
+			noise(t, 0.05, 0.8, 4000, 'highpass');
+			// a little bounce
+			[0.55, 0.85].forEach((o, j) => [431, 1187, 2310].forEach((f) => tone('triangle', f, f, t + o, 0.5, 0.06 / (j + 1), dest)));
+			return 2600;
+		},
+		sadviolin() {
+			const c = ctx();
+			const t = now();
+			const dest = wet(0.5);
+			// slow descending minor line with vibrato
+			[[659, 0, 0.7], [622, 0.7, 0.7], [587, 1.4, 0.7], [523, 2.1, 1.6]].forEach(([f, at, len]) => {
+				const o = c.createOscillator();
+				const vib = c.createOscillator();
+				const vg = c.createGain();
+				const g = c.createGain();
+				const lp = c.createBiquadFilter();
+				o.type = 'sawtooth';
+				o.frequency.value = f;
+				vib.frequency.value = 5.5;
+				vg.gain.value = f * 0.012;
+				vib.connect(vg).connect(o.frequency);
+				lp.type = 'lowpass';
+				lp.frequency.value = 2200;
+				g.gain.setValueAtTime(0, t + at);
+				g.gain.linearRampToValueAtTime(0.09, t + at + 0.25);
+				g.gain.linearRampToValueAtTime(0.0001, t + at + len);
+				o.connect(lp).connect(g).connect(dest);
+				o.start(t + at);
+				vib.start(t + at);
+				o.stop(t + at + len + 0.05);
+				vib.stop(t + at + len + 0.05);
+			});
+			return 4000;
+		},
+		scream() {
+			const c = ctx();
+			const t = now();
+			const dest = wet(0.4);
+			const o = c.createOscillator();
+			const vib = c.createOscillator();
+			const vg = c.createGain();
+			const g = c.createGain();
+			const bp = c.createBiquadFilter();
+			o.type = 'sawtooth';
+			o.frequency.setValueAtTime(500, t);
+			o.frequency.linearRampToValueAtTime(900, t + 0.25);
+			o.frequency.exponentialRampToValueAtTime(350, t + 1.1);
+			vib.frequency.value = 7;
+			vg.gain.value = 25;
+			vib.connect(vg).connect(o.frequency);
+			bp.type = 'bandpass';
+			bp.frequency.value = 1200;
+			bp.Q.value = 1.5;
+			g.gain.setValueAtTime(0, t);
+			g.gain.linearRampToValueAtTime(0.35, t + 0.08);
+			g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+			o.connect(bp).connect(g).connect(dest);
+			o.start(t);
+			vib.start(t);
+			o.stop(t + 1.3);
+			vib.stop(t + 1.3);
+			return 1800;
+		},
+		whoosh() {
+			const c = ctx();
+			const t = now();
+			const buf = c.createBuffer(1, c.sampleRate, c.sampleRate);
+			const d = buf.getChannelData(0);
+			for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+			const src = c.createBufferSource();
+			src.buffer = buf;
+			const bp = c.createBiquadFilter();
+			bp.type = 'bandpass';
+			bp.Q.value = 2;
+			bp.frequency.setValueAtTime(300, t);
+			bp.frequency.exponentialRampToValueAtTime(3500, t + 0.35);
+			bp.frequency.exponentialRampToValueAtTime(500, t + 0.7);
+			const g = c.createGain();
+			g.gain.setValueAtTime(0.0001, t);
+			g.gain.exponentialRampToValueAtTime(0.8, t + 0.3);
+			g.gain.exponentialRampToValueAtTime(0.0001, t + 0.75);
+			src.connect(bp).connect(g).connect(out());
+			src.start(t);
+			return 800;
+		},
+		chaching() {
+			const t = now();
+			noise(t, 0.08, 0.4, 3000);
+			tone('square', 2093, 2093, t + 0.12, 0.08, 0.08);
+			tone('sine', 2637, 2637, t + 0.2, 0.9, 0.15);
+			tone('sine', 3136, 3136, t + 0.2, 0.9, 0.1);
+			return 1200;
+		},
+		thud() {
+			const t = now();
+			tone('sine', 70, 30, t, 0.5, 0.9);
+			noise(t, 0.1, 0.5, 200, 'lowpass');
+			return 600;
+		},
+		suspense() {
+			const t = now();
+			const dest = wet(0.7);
+			[[110, 0], [116.5, 0]].forEach(([f]) => tone('sawtooth', f, f, t, 3, 0.07, dest));
+			for (let i = 0; i < 3; i++) tone('square', 1760 + i * 30, 1700, t + 0.2 + i * 0.25, 0.2, 0.05, dest);
+			return 3200;
+		},
+		anime() {
+			const t = now();
+			const dest = wet(0.5);
+			[1046, 1318, 1568, 2093, 2637].forEach((f, i) => tone('sine', f, f, t + i * 0.05, 0.9, 0.08, dest));
+			return 1300;
+		},
+		error() {
+			return notes('square', [[880, 0, 0.12], [660, 0.14, 0.25]], 0.12);
+		},
+		pop() {
+			const t = now();
+			tone('sine', 900, 200, t, 0.08, 0.5);
+			return 200;
 		},
 		bruhdrop() {
 			const t = now();
