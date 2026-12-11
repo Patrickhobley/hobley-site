@@ -53,6 +53,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 			<div class="stage">
 				<button type="button" id="prev" aria-label="Previous photo">‹</button>
 				<img id="big" alt="" />
+				<iframe id="vid" title="Video player" allow="autoplay; fullscreen" allowfullscreen hidden></iframe>
 				<button type="button" id="next" aria-label="Next photo">›</button>
 			</div>
 			<p class="foot"><a class="btn" id="save" download>Download high-res</a></p>
@@ -192,16 +193,23 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 		const show = (i: number) => {
 			at = (i + list.length) % list.length;
 			const id = idOf(list[at]);
-			// Show the small preview at once, then swap in the sharp one; get the neighbours ready too.
-		const big = el<HTMLImageElement>('big');
-		big.src = `/api/vco/p/s/${id}`;
-		const sharp = new Image();
-		sharp.onload = () => idOf(list[at]) === id && (big.src = sharp.src);
-		sharp.src = `/api/vco/p/l/${id}`;
-		for (const n of [at + 1, at - 1]) new Image().src = `/api/vco/p/l/${idOf(list[(n + list.length) % list.length])}`;
+			const isVideo = list[at].hasAttribute('data-video');
 			el<HTMLAnchorElement>('save').href = `/api/vco/${id}`;
-		el('save').textContent = list[at].hasAttribute('data-video') ? 'Download video' : 'Download high-res';
+			el('save').textContent = isVideo ? 'Download video' : 'Download high-res';
 			el('count').textContent = `${list[at].closest<HTMLElement>('[data-group]')!.dataset.name} · ${at + 1} of ${list.length}`;
+			// Videos play in Google Drive's player; the download button still gives the original file.
+			const vid = el<HTMLIFrameElement>('vid');
+			const big = el<HTMLImageElement>('big');
+			vid.hidden = !isVideo;
+			big.hidden = isVideo;
+			vid.src = isVideo ? `https://drive.google.com/file/d/${id}/preview` : 'about:blank';
+			if (isVideo) return;
+			// Show the small preview at once, then swap in the sharp one; get the neighbours ready too.
+			big.src = `/api/vco/p/s/${id}`;
+			const sharp = new Image();
+			sharp.onload = () => idOf(list[at]) === id && (big.src = sharp.src);
+			sharp.src = `/api/vco/p/l/${id}`;
+			for (const n of [at + 1, at - 1]) new Image().src = `/api/vco/p/l/${idOf(list[(n + list.length) % list.length])}`;
 		};
 		all('.shot').forEach((shot) => {
 			shot.onclick = () => {
@@ -220,6 +228,8 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 		el('prev').onclick = () => show(at - 1);
 		el('next').onclick = () => show(at + 1);
 		el('close').onclick = () => view.close();
+		// Stop a playing video when the viewer closes.
+		view.addEventListener('close', () => (el<HTMLIFrameElement>('vid').src = 'about:blank'));
 		view.addEventListener('keydown', (e) => {
 			if (e.key === 'ArrowLeft') show(at - 1);
 			if (e.key === 'ArrowRight') show(at + 1);
@@ -272,6 +282,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 	#view .head { display: flex; justify-content: space-between; align-items: center; margin: 0; }
 	.stage { flex: 1; min-height: 0; position: relative; margin: 0.5rem 0; }
 	#big { width: 100%; height: 100%; object-fit: contain; }
+	#vid { position: absolute; inset: 0 3.5rem; width: calc(100% - 7rem); height: 100%; border: 0; border-radius: 8px; background: #000; }
 	#prev, #next { position: absolute; top: 50%; translate: 0 -50%; width: 3rem; height: 3rem; font-size: 1.8rem !important; line-height: 1; padding: 0 !important; background: rgb(0 0 0 / 0.55) !important; }
 	#prev { left: 0; }
 	#next { right: 0; }
