@@ -1,121 +1,252 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { FOLDER, groups } from '../../lib/vco';
 
-// Photos live in Google Drive; this page only shows and links to them.
-const FOLDER = '17zRFH8e8Vm2VdWdNC4SUXayExs7W1p09';
-
-// One line per Drive folder: "NAME:fileId fileId ...". Add new photos here.
-import list from '../../data/vco-photos.txt?raw';
-const NAMES: Record<string, string> = {
-	'AKALA': 'Akala', 'EARTHLING ED': 'Earthling Ed', 'FELDI': 'Feldi', 'GEORGE MONBIT': 'George Monbiot',
-	'HIGH CONTRAST': 'High Contrast', 'JME': 'JME', 'MACKA B': 'Macka B', 'McDERMOTT & NORTH': 'McDermott & North',
-	'MIKE THE VEGAN': 'Mike the Vegan', 'MOBY': 'Moby', 'RENAME': 'More artists', 'TAYLOR T': 'Taylor T',
-	'ZAC POLANSKI': 'Zac Polanski', 'OTHER': 'Around the festival',
-};
-const groups = list.trim().split('\n').map((line) => {
-	const [key, ids] = line.split(':');
-	return { name: NAMES[key] ?? key, ids: ids.split(' ') };
-});
+const total = groups.reduce((n, g) => n + g.ids.length, 0);
 ---
 
 <Base title="VCO photos" description="Download your high resolution VCO photos by Patrick Hobley." scene={false} noindex>
 	<section class="vco" data-default={FOLDER}>
 		<h1>VCO photos</h1>
 		<p id="hello">Your high resolution photos are ready.</p>
-		<p><a class="vco-btn" id="open" href={`https://drive.google.com/drive/folders/${FOLDER}`} target="_blank" rel="noopener">Download high-res photos</a></p>
-		<p class="vco-help">Tap any photo below to download it in high resolution. The button above opens the whole folder in Google Drive.</p>
+		<p class="help">Tap a photo to view it. Press <b>↓</b> to save it.</p>
+		<p id="other" hidden><a class="btn" id="open" target="_blank" rel="noopener">Open your photo folder</a></p>
+
 		<div id="gallery">
-			<p class="chips" role="group" aria-label="Show photos from">
-				<button type="button" data-show="" aria-pressed="true">All</button>
-				{groups.map((g, i) => <button type="button" data-show={i} aria-pressed="false">{g.name}</button>)}
-			</p>
+			<nav class="toolbar" aria-label="Photo tools">
+				<div class="chips">
+					<button type="button" data-show="" aria-pressed="true">All <span>{total}</span></button>
+					{groups.map((g, i) => <button type="button" data-show={i} aria-pressed="false">{g.name} <span>{g.ids.length}</span></button>)}
+				</div>
+				<div class="actions">
+					<button type="button" id="select" aria-pressed="false">Select photos</button>
+					<button type="button" class="btn" id="all">Download all</button>
+				</div>
+				<p id="status" role="status"></p>
+				<div id="parts"></div>
+			</nav>
+
 			{groups.map((g, i) => (
-				<section data-group={i}>
-					<h2>{g.name} <span>{g.ids.length}</span></h2>
+				<section data-group={i} data-name={g.name}>
+					<header>
+						<h2>{g.name}</h2>
+						<button type="button" class="set">Download these {g.ids.length}</button>
+					</header>
 					<div class="grid">
 						{g.ids.map((id, n) => (
-							<button type="button" class="shot" data-id={id} aria-label={`${g.name}, photo ${n + 1}`}>
-								<img src={`https://drive.google.com/thumbnail?id=${id}&sz=w500`} alt="" loading="lazy" referrerpolicy="no-referrer" />
-							</button>
+							<div class="tile" data-id={id}>
+								<button type="button" class="shot" aria-label={`View ${g.name}, photo ${n + 1}`}>
+									<img src={`https://drive.google.com/thumbnail?id=${id}&sz=w500`} alt="" loading="lazy" referrerpolicy="no-referrer" />
+								</button>
+								<a class="get" href={`/api/vco/${id}`} download aria-label={`Download ${g.name}, photo ${n + 1}`}>↓</a>
+							</div>
 						))}
 					</div>
 				</section>
 			))}
+			<button type="button" id="top" aria-label="Back to top">↑</button>
 		</div>
+
 		<dialog id="view" aria-label="Photo">
-			<img id="big" alt="" referrerpolicy="no-referrer" />
-			<p class="bar">
-				<button type="button" id="prev">Previous</button>
-				<a class="vco-btn" id="save" rel="noopener">Download high-res</a>
-				<button type="button" id="next">Next</button>
-				<button type="button" id="close">Close</button>
-			</p>
+			<p class="head"><span id="count"></span><button type="button" id="close" aria-label="Close">✕</button></p>
+			<div class="stage">
+				<button type="button" id="prev" aria-label="Previous photo">‹</button>
+				<img id="big" alt="" referrerpolicy="no-referrer" />
+				<button type="button" id="next" aria-label="Next photo">›</button>
+			</div>
+			<p class="foot"><a class="btn" id="save" download>Download high-res</a></p>
 		</dialog>
-		<p class="vco-help">Photos by Patrick Hobley</p>
+		<p class="help">Photos by Patrick Hobley</p>
 	</section>
 </Base>
 
 <script>
+	import { downloadZip } from 'client-zip';
+
+	const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+	const all = <T extends HTMLElement = HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
+
 	const q = new URLSearchParams(location.search);
 	const name = (q.get('for') || '').trim().slice(0, 60);
-	if (name) document.getElementById('hello')!.textContent = `Hi ${name}, your high resolution photos are ready.`;
-	// Another job can reuse this page with ?folder=<Drive folder ID>
+	if (name) el('hello').textContent = `Hi ${name}, your high resolution photos are ready.`;
+	// Another job can reuse this page with ?folder=<Drive folder ID>; the gallery is VCO only.
 	const folder = q.get('folder') || '';
 	if (/^[\w-]{20,80}$/.test(folder) && folder !== document.querySelector<HTMLElement>('.vco')!.dataset.default) {
-		// The gallery is VCO only, so another job gets just its folder button.
-		(document.getElementById('open') as HTMLAnchorElement).href = `https://drive.google.com/drive/folders/${folder}`;
-		document.getElementById('gallery')!.remove();
+		el<HTMLAnchorElement>('open').href = `https://drive.google.com/drive/folders/${folder}`;
+		el('other').hidden = false;
+		el('gallery').remove();
 		document.querySelector('h1')!.textContent = 'Your photos';
+		document.querySelector('.help')!.remove();
 	}
 
-	document.querySelectorAll<HTMLButtonElement>('[data-show]').forEach((chip) => {
-		chip.onclick = () => {
-			document.querySelectorAll('[data-show]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
-			document.querySelectorAll<HTMLElement>('[data-group]').forEach((g) => (g.hidden = chip.dataset.show !== '' && g.dataset.group !== chip.dataset.show));
-		};
-	});
+	const idOf = (tile: HTMLElement) => tile.dataset.id!;
+	const shown = () => all('[data-group]:not([hidden]) .tile');
+	const picked = new Set<string>();
+	let selecting = false;
 
-	const view = document.getElementById('view') as HTMLDialogElement;
-	let shots: HTMLButtonElement[] = [];
-	let at = 0;
-	const show = (i: number) => {
-		at = (i + shots.length) % shots.length;
-		const id = shots[at].dataset.id;
-		(document.getElementById('big') as HTMLImageElement).src = `https://drive.google.com/thumbnail?id=${id}&sz=w1600`;
-		(document.getElementById('save') as HTMLAnchorElement).href = `https://drive.google.com/uc?export=download&id=${id}`;
+	const label = () => {
+		const one = document.querySelector<HTMLElement>('[data-group]:not([hidden])');
+		const count = shown().length;
+		el('all').textContent = selecting
+			? `Download ${picked.size} selected`
+			: count === all('.tile').length ? 'Download all' : `Download ${one?.dataset.name} (${count})`;
+		el<HTMLButtonElement>('all').disabled = selecting && picked.size === 0;
 	};
-	document.querySelectorAll<HTMLButtonElement>('.shot').forEach((shot) => {
-		shot.onclick = () => {
-			shots = [...document.querySelectorAll<HTMLButtonElement>('[data-group]:not([hidden]) .shot')];
-			show(shots.indexOf(shot));
-			view.showModal();
+
+	// Several photos are saved as zip files, a few dozen at a time so phones can cope.
+	const PART = 40;
+	const fetchFiles = async function* (ids: string[], done: () => void) {
+		for (const [i, id] of ids.entries()) {
+			const res = await fetch(`/api/vco/${id}`);
+			if (!res.ok) throw new Error('download failed');
+			const file = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'photo.jpg';
+			yield { name: `${String(i + 1).padStart(3, '0')}-${file}`, input: res };
+			done();
+		}
+	};
+	const save = (blob: Blob, file: string) => {
+		const a = document.createElement('a');
+		a.href = URL.createObjectURL(blob);
+		a.download = file;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+	};
+	let busy = false;
+	const zip = async (ids: string[], title: string, button: HTMLButtonElement) => {
+		const status = el('status');
+		let got = 0;
+		busy = true;
+		button.disabled = true;
+		try {
+			const blob = await downloadZip(fetchFiles(ids, () => (status.textContent = `Getting photo ${++got} of ${ids.length}. Keep this page open.`))).blob();
+			save(blob, `${title}.zip`);
+			status.textContent = `Saved ${title}.zip to your downloads.`;
+		} catch {
+			status.textContent = 'The download stopped. Check your connection and press the button again.';
+		}
+		busy = false;
+		button.disabled = false;
+	};
+	const download = (ids: string[], title: string, button: HTMLButtonElement) => {
+		if (busy) return void (el('status').textContent = 'A download is already running. Please wait for it to finish.');
+		el('parts').replaceChildren();
+		if (ids.length <= PART) return void zip(ids, title, button);
+		// Big sets are split; each part has its own button.
+		const parts = Math.ceil(ids.length / PART);
+		el('status').textContent = `${ids.length} photos in ${parts} parts. Press each part to save it.`;
+		for (let p = 0; p < parts; p++) {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.textContent = `Part ${p + 1}`;
+			b.onclick = () => (busy ? undefined : zip(ids.slice(p * PART, (p + 1) * PART), `${title} part ${p + 1}`, b));
+			el('parts').append(b);
+		}
+	};
+
+	if (el('gallery')) {
+		all<HTMLButtonElement>('[data-show]').forEach((chip) => {
+			chip.onclick = () => {
+				all('[data-show]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+				all('[data-group]').forEach((g) => (g.hidden = chip.dataset.show !== '' && g.dataset.group !== chip.dataset.show));
+				chip.scrollIntoView({ inline: 'center', block: 'nearest' });
+				const bar = document.querySelector<HTMLElement>('.toolbar')!;
+				if (bar.getBoundingClientRect().top <= 0) el('gallery').scrollIntoView({ behavior: 'instant' });
+				label();
+			};
+		});
+		el('select').onclick = () => {
+			selecting = !selecting;
+			picked.clear();
+			all('.tile').forEach((t) => t.classList.remove('picked'));
+			el('gallery').classList.toggle('selecting', selecting);
+			el('select').textContent = selecting ? 'Cancel' : 'Select photos';
+			el('select').setAttribute('aria-pressed', String(selecting));
+			label();
 		};
-	});
-	document.getElementById('prev')!.onclick = () => show(at - 1);
-	document.getElementById('next')!.onclick = () => show(at + 1);
-	document.getElementById('close')!.onclick = () => view.close();
-	view.addEventListener('keydown', (e) => {
-		if (e.key === 'ArrowLeft') show(at - 1);
-		if (e.key === 'ArrowRight') show(at + 1);
-	});
+		el<HTMLButtonElement>('all').onclick = () =>
+			download(selecting ? [...picked] : shown().map(idOf), selecting ? 'VCO selection' : shown().length === all('.tile').length ? 'VCO photos' : `VCO ${document.querySelector<HTMLElement>('[data-group]:not([hidden])')!.dataset.name}`, el<HTMLButtonElement>('all'));
+		all<HTMLButtonElement>('.set').forEach((b) => {
+			const section = b.closest<HTMLElement>('[data-group]')!;
+			b.onclick = () => download([...section.querySelectorAll<HTMLElement>('.tile')].map(idOf), `VCO ${section.dataset.name}`, b);
+		});
+		el('top').onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+
+		const view = el<HTMLDialogElement>('view');
+		let list: HTMLElement[] = [];
+		let at = 0;
+		const show = (i: number) => {
+			at = (i + list.length) % list.length;
+			const id = idOf(list[at]);
+			el<HTMLImageElement>('big').src = `https://drive.google.com/thumbnail?id=${id}&sz=w1600`;
+			el<HTMLAnchorElement>('save').href = `/api/vco/${id}`;
+			el('count').textContent = `${list[at].closest<HTMLElement>('[data-group]')!.dataset.name} · ${at + 1} of ${list.length}`;
+		};
+		all('.shot').forEach((shot) => {
+			shot.onclick = () => {
+				const tile = shot.parentElement!;
+				if (selecting) {
+					const on = tile.classList.toggle('picked');
+					if (on) picked.add(idOf(tile));
+					else picked.delete(idOf(tile));
+					return label();
+				}
+				list = shown();
+				show(list.indexOf(tile));
+				view.showModal();
+			};
+		});
+		el('prev').onclick = () => show(at - 1);
+		el('next').onclick = () => show(at + 1);
+		el('close').onclick = () => view.close();
+		view.addEventListener('keydown', (e) => {
+			if (e.key === 'ArrowLeft') show(at - 1);
+			if (e.key === 'ArrowRight') show(at + 1);
+		});
+		let startX = 0;
+		view.addEventListener('touchstart', (e) => (startX = e.touches[0].clientX), { passive: true });
+		view.addEventListener('touchend', (e) => {
+			const dx = e.changedTouches[0].clientX - startX;
+			if (Math.abs(dx) > 50) show(at + (dx < 0 ? 1 : -1));
+		});
+		label();
+	}
 </script>
 
-<style>
-	.vco { max-width: 64rem; margin: 0 auto; padding: 2rem var(--gutter); text-align: center; }
-	.vco h1 { font-family: var(--display); }
-	.vco-btn { display: inline-block; padding: 0.8rem 1.6rem; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
-	.vco-help { color: var(--mute); font-size: 1rem; max-width: var(--measure); margin-inline: auto; }
-	.chips { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
-	button { font: inherit; font-size: 1rem; cursor: pointer; }
-	.chips button, .bar button { padding: 0.35rem 0.9rem; border-radius: 999px; border: 2px solid var(--accent); background: none; color: var(--ink); }
-	.chips button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
-	h2 { font-family: var(--display); }
-	h2 span { color: var(--mute); font: 1rem var(--text); }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(10rem, 45%), 1fr)); gap: 0.5rem; }
-	.shot { padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); aspect-ratio: 1; }
+<style is:global>
+	.vco { max-width: 70rem; margin: 0 auto; padding: 1.5rem var(--gutter); text-align: center; }
+	.vco h1, .vco h2 { font-family: var(--display); margin: 0.5rem 0; }
+	.vco .help { color: var(--mute); font-size: 1rem; }
+	.vco button { font: inherit; font-size: 1rem; cursor: pointer; border-radius: 999px; border: 2px solid var(--accent); background: none; color: var(--ink); padding: 0.4rem 0.9rem; }
+	.vco button:disabled { opacity: 0.45; cursor: default; }
+	.vco .btn { display: inline-block; border-radius: 999px; border: 2px solid var(--accent); padding: 0.4rem 1.2rem; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
+	.vco [hidden] { display: none; }
+	#gallery { scroll-margin-top: 0; }
+	.toolbar { position: sticky; top: 0; z-index: 5; background: var(--wall); padding: 0.6rem 0; border-bottom: 2px solid var(--line); }
+	.chips { display: flex; gap: 0.5rem; overflow-x: auto; padding-bottom: 0.5rem; scrollbar-width: thin; }
+	.chips button { flex: none; white-space: nowrap; }
+	.chips span { opacity: 0.65; font-size: 0.85em; }
+	.vco .chips button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+	.actions, #parts { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; }
+	#status { margin: 0.4rem 0; font-size: 1rem; }
+	#status:empty { display: none; }
+	[data-group] header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.5rem; margin: 1.5rem 0 0.75rem; text-align: left; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 45%), 1fr)); gap: 0.5rem; }
+	.tile { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--line); }
+	.vco .shot { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; }
 	.shot img { width: 100%; height: 100%; object-fit: cover; }
-	dialog { border: 0; border-radius: 12px; padding: 0.75rem; background: #0d2421; color: var(--ink); max-width: 96vw; width: 70rem; }
-	dialog::backdrop { background: rgb(0 0 0 / 0.85); }
-	#big { width: 100%; height: 75vh; object-fit: contain; }
-	.bar { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: center; align-items: center; margin: 0.5rem 0 0; }
+	.get { position: absolute; right: 0.4rem; bottom: 0.4rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
+	.selecting .get { display: none; }
+	.selecting .tile::after { content: ''; position: absolute; top: 0.5rem; left: 0.5rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid #fff; background: rgb(0 0 0 / 0.35); pointer-events: none; }
+	.selecting .tile.picked { outline: 4px solid var(--accent); outline-offset: -4px; }
+	.selecting .tile.picked::after { content: '✓'; background: var(--accent); color: var(--accent-ink); font-weight: 800; line-height: 1.5rem; }
+	#top { position: fixed; right: 1rem; bottom: 5rem; z-index: 6; background: var(--wall); width: 3rem; height: 3rem; padding: 0; }
+	#view { border: 0; padding: 0.75rem; background: #0d2421; color: var(--ink); width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; }
+	#view[open] { display: flex; flex-direction: column; }
+	#view .head { display: flex; justify-content: space-between; align-items: center; margin: 0; }
+	.stage { flex: 1; min-height: 0; position: relative; margin: 0.5rem 0; }
+	#big { width: 100%; height: 100%; object-fit: contain; }
+	#prev, #next { position: absolute; top: 50%; translate: 0 -50%; width: 3rem; height: 3rem; font-size: 1.8rem !important; line-height: 1; padding: 0 !important; background: rgb(0 0 0 / 0.55) !important; }
+	#prev { left: 0; }
+	#next { right: 0; }
+	#view .foot { margin: 0; text-align: center; }
 </style>
