@@ -1,7 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
 import SocialIcon from '../components/SocialIcon.astro';
-import SplitText from '../components/SplitText.astro';
 import { getCollection } from 'astro:content';
 import profile from '../content/profile.json';
 
@@ -25,13 +24,14 @@ const sections = sectionDefs
 	.filter((section) => section.items.length > 0);
 const socialStart = n;
 
+const palette = ['#e4572e', '#f2a900', '#2e86ab', '#3bb273', '#7768ae', '#e0457b', '#1b998b', '#4361ee'];
 const isEmail = (url: string) => url.startsWith('mailto:');
 // Links to this site open in the same tab and stay on whichever address you are using.
 const isHome = (url: string) => /^https?:\/\/(www\.)?hobley\.me(\/|$)/.test(url);
 const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?hobley\.me/, '') || '/' : url);
 ---
 
-<Base splash>
+<Base>
 	<div class="links-page">
 		<header class="profile">
 			{
@@ -41,7 +41,7 @@ const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?ho
 					</div>
 				)
 			}
-			<h1><SplitText text={profile.name} /></h1>
+			<h1>{profile.name}</h1>
 			{profile.subtitle && <p class="subtitle">{profile.subtitle}</p>}
 			{profile.intro && <p class="intro">{profile.intro}</p>}
 			<div class="stripes" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -56,9 +56,10 @@ const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?ho
 						</h2>
 						<ul class="link-list">
 							{section.items.map(({ link, i }) => (
-								<li style={`--i:${i}`}>
+								<li style={`--i:${i};--sw:${palette[i % palette.length]}`}>
 									<a
 										class:list={['link-button', { featured: link.data.featured }]}
+										data-no={String(i + 1).padStart(2, '0')}
 										href={href(link.data.url)}
 										target={isEmail(link.data.url) || isHome(link.data.url) ? undefined : '_blank'}
 										rel={

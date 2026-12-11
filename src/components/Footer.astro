@@ -8,24 +8,5 @@ const year = new Date().getFullYear();
 		<a href="/gallery/">Gallery</a>
 		<a href="mailto:patrick@hobley.me">Email</a>
 	</nav>
-	<div class="theme-buttons" role="group" aria-label="Site theme">
-		<span class="theme-label">Theme</span>
-		<a class="theme-btn" data-theme-btn="retro" href="/?theme=retro">Classic</a>
-		<a class="theme-btn" data-theme-btn="gta" href="/?theme=gta">Miami</a>
-		<a class="theme-btn" data-theme-btn="winter" href="/?theme=winter">Winter</a>
-	</div>
 	<p>&copy; {year} Patrick Hobley</p>
 </footer>
-
-<script>
-	// Classic lives on hobley.me, Miami on gta.hobley.me and Winter on winter.hobley.me. Anywhere else (previews), the buttons switch the theme in place.
-	const hosts: Record<string, string> = { retro: 'hobley.me', gta: 'gta.hobley.me', winter: 'winter.hobley.me' };
-	const host = location.hostname;
-	const live = ['www.hobley.me', ...Object.values(hosts)].includes(host);
-	const current = document.documentElement.dataset.theme || 'retro';
-	document.querySelectorAll<HTMLAnchorElement>('[data-theme-btn]').forEach((a) => {
-		const which = a.dataset.themeBtn!;
-		if (live) a.href = `https://${hosts[which]}${location.pathname}`;
-		if (which === current) a.setAttribute('aria-current', 'true');
-	});
-</script>

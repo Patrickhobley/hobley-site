@@ -1,6 +1,5 @@
 ---
 import Base from '../../layouts/Base.astro';
-import SplitText from '../../components/SplitText.astro';
 import GalleryGrid from '../../components/GalleryGrid.astro';
 import { getGallery, getManagedGallery } from '../../lib/gallery';
 import '../../styles/gallery.css';
@@ -58,7 +57,7 @@ const tagCount = (slug: string) => items.filter((i) => i.tags.some((t) => t.slug
 	</div>
 
 	<section class="g-wrap">
-		<h1 class="g-title"><SplitText text="Gallery" /></h1>
+		<h1 class="g-title">Gallery</h1>
 		<p class="g-lede">Photography and video: property, festivals, events and press. Pick a category above, or tap any print to see it full size.</p>
 		{
 			items.length > 0 ? (
