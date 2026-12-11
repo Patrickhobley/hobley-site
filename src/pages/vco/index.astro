@@ -9,7 +9,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 	<section class="vco" data-default={FOLDER}>
 		<h1>VCO photos</h1>
 		<p id="hello">Your high resolution photos are ready.</p>
-		<p class="help">Press a name to show its photos. Press <b>↓</b> to save one.</p>
+		<p class="help">Press <b>See all</b> to show every photo in a set. Press <b>↓</b> to save one.</p>
 		<p id="other" hidden><a class="btn" id="open" target="_blank" rel="noopener">Open your photo folder</a></p>
 
 		<div id="gallery">
@@ -32,7 +32,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 						<h2><button type="button" class="toggle" aria-expanded="false" aria-controls={`g${i}`}>{g.name} <span>{g.ids.length}</span></button></h2>
 						<button type="button" class="set">Download these {g.ids.length}</button>
 					</header>
-					<div class="grid" id={`g${i}`} hidden>
+					<div class="grid" id={`g${i}`}>
 						{g.ids.map((id, n) => (
 							<div class="tile" data-id={id} data-video={g.video ? "" : undefined}>
 								<button type="button" class="shot" aria-label={`View ${g.name}, ${g.video ? 'video' : 'photo'} ${n + 1}`}>
@@ -43,6 +43,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 							</div>
 						))}
 					</div>
+					{g.ids.length > 3 && <button type="button" class="more" aria-controls={`g${i}`}>See all {g.ids.length}</button>}
 				</section>
 			))}
 			<button type="button" id="top" aria-label="Back to top">↑</button>
@@ -151,12 +152,22 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 
 	const open = (section: HTMLElement, on: boolean) => {
 		section.querySelector('.toggle')!.setAttribute('aria-expanded', String(on));
-		section.querySelector<HTMLElement>('.grid')!.hidden = !on;
+		section.classList.toggle('open', on);
+		const more = section.querySelector<HTMLElement>('.more');
+		if (more) more.textContent = on ? 'Show less' : `See all ${section.querySelectorAll('.tile').length}`;
 	};
 
 	if (el('gallery')) {
 		all<HTMLButtonElement>('.toggle').forEach((t) => {
 			t.onclick = () => open(t.closest<HTMLElement>('[data-group]')!, t.getAttribute('aria-expanded') !== 'true');
+		});
+		all<HTMLButtonElement>('.more').forEach((m) => {
+			m.onclick = () => {
+				const section = m.closest<HTMLElement>('[data-group]')!;
+				const on = !section.classList.contains('open');
+				open(section, on);
+				if (!on) section.scrollIntoView({ block: 'nearest' });
+			};
 		});
 		all<HTMLButtonElement>('[data-show]').forEach((chip) => {
 			chip.onclick = () => {
@@ -220,7 +231,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 					else picked.delete(idOf(tile));
 					return label();
 				}
-				list = all('[data-group]:not([hidden]) .grid:not([hidden]) .tile');
+				list = shown().filter((t) => t.offsetParent !== null);
 				show(list.indexOf(tile));
 				view.showModal();
 			};
@@ -266,11 +277,24 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 	.toggle::before { content: '▸ '; }
 	.toggle[aria-expanded='true']::before { content: '▾ '; }
 	.toggle span { font: 1rem var(--text); color: var(--mute); }
-	.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 45%), 1fr)); gap: 0.5rem; }
+	/* Closed sections show one row of previews; the row holds 3, 4 or 6 depending on screen width. */
+	.grid { --cols: 3; display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 0.5rem; }
+	[data-group]:not(.open) .tile:nth-child(n + 4) { display: none; }
+	@media (min-width: 600px) {
+		.grid { --cols: 4; }
+		[data-group]:not(.open) .tile:nth-child(n + 4) { display: block; }
+		[data-group]:not(.open) .tile:nth-child(n + 5) { display: none; }
+	}
+	@media (min-width: 950px) {
+		.grid { --cols: 6; }
+		[data-group]:not(.open) .tile:nth-child(n + 5) { display: block; }
+		[data-group]:not(.open) .tile:nth-child(n + 7) { display: none; }
+	}
+	.vco .more { display: block; margin: 0.6rem auto 0; border-color: var(--line); }
 	.tile { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--line); }
 	.vco .shot { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; }
 	.shot img { width: 100%; height: 100%; object-fit: cover; }
-	.get { position: absolute; right: 0.4rem; bottom: 0.4rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
+	.get { position: absolute; right: 0.4rem; bottom: 0.4rem; width: 2.25rem; height: 2.25rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-decoration: none; }
 	.selecting .get { display: none; }
 	.badge { position: absolute; left: 0.4rem; bottom: 0.4rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 0.8rem; font-weight: 700; pointer-events: none; }
 	.selecting .tile::after { content: ''; position: absolute; top: 0.5rem; left: 0.5rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid #fff; background: rgb(0 0 0 / 0.35); pointer-events: none; }
