@@ -1,0 +1,76 @@
+---
+import Base from '../../layouts/Base.astro';
+import { SOUNDS } from '../../lib/sounds';
+
+export const prerender = false;
+---
+
+<Base title="Soundboard" description="Press a button and it plays live on Patrick's stream.">
+	<div class="sb">
+		<header>
+			<h1>Soundboard</h1>
+			<p>Press a button and it plays live on the stream.</p>
+		</header>
+		<div class="pads">
+			{SOUNDS.map((s) => (
+				<button type="button" class="pad" data-sound={s.id}>
+					<span class="emoji" aria-hidden="true">{s.emoji}</span>
+					<span>{s.label}</span>
+				</button>
+			))}
+		</div>
+		<p class="status" id="status" role="status"></p>
+	</div>
+
+	<style>
+		.sb { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; text-align: center; }
+		h1 { margin: 0 0 6px; }
+		.pads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 24px; }
+		@media (min-width: 520px) { .pads { grid-template-columns: repeat(4, 1fr); } }
+		.pad { font: inherit; font-weight: 800; padding: 22px 8px; border: 3px solid #151515; border-radius: 14px; background: #fff; color: #151515; cursor: pointer; box-shadow: 5px 5px 0 rgba(0,0,0,.4); display: grid; gap: 6px; justify-items: center; transition: transform .08s, box-shadow .08s; }
+		.pad .emoji { font-size: 34px; }
+		.pad:active, .pad.hit { transform: translate(4px, 4px); box-shadow: 1px 1px 0 rgba(0,0,0,.4); background: #f2b632; }
+		.pad:disabled { opacity: .5; cursor: wait; }
+		.status { min-height: 1.5em; margin-top: 18px; font-weight: 700; }
+	</style>
+
+	<script>
+		const status = document.getElementById('status')!;
+		const pads = [...document.querySelectorAll<HTMLButtonElement>('.pad')];
+		let cooling = false;
+
+		function cooldown(seconds: number) {
+			cooling = true;
+			pads.forEach((p) => (p.disabled = true));
+			let left = seconds;
+			const tick = () => {
+				if (left <= 0) {
+					cooling = false;
+					pads.forEach((p) => (p.disabled = false));
+					return;
+				}
+				status.textContent = `Ready again in ${left}s`;
+				left -= 1;
+				setTimeout(tick, 1000);
+			};
+			tick();
+		}
+
+		pads.forEach((pad) =>
+			pad.addEventListener('click', async () => {
+				if (cooling) return;
+				pad.classList.add('hit');
+				setTimeout(() => pad.classList.remove('hit'), 200);
+				status.textContent = 'Sending…';
+				try {
+					const res = await fetch('/api/sounds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sound: pad.dataset.sound }) });
+					const out = await res.json().catch(() => ({}));
+					status.textContent = res.ok ? 'Sent! Listen for it on the stream.' : out.error || 'Something went wrong.';
+					cooldown(Number(out.wait) || 8);
+				} catch {
+					status.textContent = 'Could not reach the stream.';
+				}
+			}),
+		);
+	</script>
+</Base>

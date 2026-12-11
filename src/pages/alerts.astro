@@ -265,6 +265,111 @@
 				await sleep(600);
 			}
 
+
+			// --- Soundboard: effects made in the browser (no sound files). Pressed on /sounds, played here. ---
+			let busy = false; // true while a donation alert is on screen, so effects wait their turn
+			const ctx = () => (audioCtx ||= new AudioContext());
+			function tone(type: OscillatorType, f0: number, f1: number, start: number, dur: number, vol: number) {
+				const c = ctx();
+				const o = c.createOscillator();
+				const g = c.createGain();
+				o.type = type;
+				o.frequency.setValueAtTime(f0, start);
+				o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), start + dur);
+				g.gain.setValueAtTime(0, start);
+				g.gain.linearRampToValueAtTime(vol * volume, start + 0.02);
+				g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+				o.connect(g).connect(c.destination);
+				o.start(start);
+				o.stop(start + dur + 0.05);
+			}
+			function noise(start: number, dur: number, vol: number, freq = 0) {
+				const c = ctx();
+				const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
+				const d = buf.getChannelData(0);
+				for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+				const src = c.createBufferSource();
+				src.buffer = buf;
+				const g = c.createGain();
+				g.gain.setValueAtTime(vol * volume, start);
+				g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+				let node: AudioNode = src;
+				if (freq) {
+					const f = c.createBiquadFilter();
+					f.type = 'bandpass';
+					f.frequency.value = freq;
+					src.connect(f);
+					node = f;
+				}
+				node.connect(g).connect(c.destination);
+				src.start(start);
+			}
+			const EFFECTS: Record<string, () => number> = {
+				airhorn() {
+					const t = ctx().currentTime;
+					[0, 0.5, 0.75].forEach((o, i) => [466, 554, 698].forEach((f) => tone('sawtooth', f, f * 0.98, t + o, i === 2 ? 0.9 : 0.4, 0.1)));
+					return 1800;
+				},
+				rewind() {
+					const t = ctx().currentTime;
+					tone('sawtooth', 2400, 150, t, 0.9, 0.12);
+					noise(t, 0.9, 0.2, 3000);
+					return 1100;
+				},
+				applause() {
+					const t = ctx().currentTime;
+					for (let i = 0; i < 60; i++) noise(t + Math.random() * 2.4, 0.05 + Math.random() * 0.05, 0.4, 1500 + Math.random() * 3000);
+					noise(t, 2.6, 0.12, 2500);
+					return 2800;
+				},
+				laser() {
+					const t = ctx().currentTime;
+					[0, 0.18, 0.36].forEach((o) => tone('square', 1800, 200, t + o, 0.15, 0.12));
+					return 700;
+				},
+				siren() {
+					const t = ctx().currentTime;
+					for (let i = 0; i < 4; i++) tone('sine', i % 2 ? 1000 : 600, i % 2 ? 600 : 1000, t + i * 0.5, 0.5, 0.2);
+					return 2200;
+				},
+				drumroll() {
+					const t = ctx().currentTime;
+					for (let i = 0; i < 40; i++) noise(t + i * 0.06, 0.05, 0.15 + i * 0.012, 400);
+					noise(t + 2.5, 0.4, 0.6, 200);
+					tone('sine', 120, 40, t + 2.5, 0.5, 0.4);
+					return 3200;
+				},
+				bassdrop() {
+					const t = ctx().currentTime;
+					tone('sine', 220, 28, t, 1.6, 0.6);
+					tone('sine', 110, 30, t + 0.1, 1.5, 0.4);
+					noise(t, 0.15, 0.3, 120);
+					return 2000;
+				},
+				ding() {
+					const t = ctx().currentTime;
+					tone('sine', 1318, 1300, t, 1.2, 0.25);
+					tone('sine', 2637, 2600, t, 0.8, 0.08);
+					return 1400;
+				},
+			};
+			async function soundLoop() {
+				for (;;) {
+					try {
+						if (!busy) {
+							const res = await fetch(`/api/sounds/next?key=${encodeURIComponent(key)}`, { cache: 'no-store' });
+							const out = await res.json();
+							const fx = res.ok && out.next ? EFFECTS[out.next.sound] : null;
+							if (fx) {
+								await sleep(fx());
+								continue;
+							}
+						}
+					} catch {}
+					await sleep(2500);
+				}
+			}
+
 			async function loop() {
 				for (;;) {
 					try {
@@ -279,7 +384,12 @@
 						if (out.next) {
 							// Mark it first so it can't be read twice if OBS reloads mid-alert
 							await fetch(api(), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'done', id: out.next.id }) });
-							await play(out.next);
+							busy = true;
+							try {
+								await play(out.next);
+							} finally {
+								busy = false;
+							}
 							continue;
 						}
 					} catch {}
@@ -301,6 +411,7 @@
 				});
 			} else {
 				loop();
+				soundLoop();
 			}
 		</script>
 	</body>
