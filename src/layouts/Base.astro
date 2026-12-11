@@ -8,33 +8,25 @@ interface Props {
 	title?: string;
 	description?: string;
 	image?: string;
-	/** Turn off the 3D backdrop (used by the gallery so photos sit on a calm wall). */
-	scene?: boolean;
-	/** Play the short intro screen (home page only). */
-	splash?: boolean;
-	/** Keep search engines out (admin pages). */
-	noindex?: boolean;
-	/** No backdrop and no music player (admin pages). */
-	bare?: boolean;
+	/** Leave out the footer (the feed has its own end of page). */
+	footer?: boolean;
 }
 
-const { title, description = SITE_DESCRIPTION, image, scene = true, splash = false, noindex = false, bare = false } = Astro.props;
+const { title, description = SITE_DESCRIPTION, image, footer = true } = Astro.props;
 const fullTitle = title ? `${title} | ${SITE_TITLE}` : SITE_TITLE;
 ---
 
 <!doctype html>
 <html lang="en-GB">
 	<head>
-		<BaseHead title={fullTitle} description={description} image={image} noindex={noindex} />
+		<BaseHead title={fullTitle} description={description} image={image} />
 	</head>
 	<body>
 		<a class="skip" href="#content">Skip to content</a>
-		<Header>
-			<slot name="extra" slot="extra" />
-		</Header>
+		<Header />
 		<main id="content">
 			<slot />
 		</main>
-		<Footer />
+		{footer && <Footer />}
 	</body>
 </html>

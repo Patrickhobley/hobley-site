@@ -1,0 +1,20 @@
+---
+// Small outline icons used by the gallery. They inherit the text colour.
+interface Props {
+	name: 'heart' | 'share' | 'expand' | 'close' | 'prev' | 'next' | 'feed' | 'grid' | 'up' | 'back';
+}
+const { name } = Astro.props;
+---
+
+<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+	{name === 'heart' && <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />}
+	{name === 'share' && <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />}
+	{name === 'expand' && <path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" />}
+	{name === 'close' && <path d="M5 5l14 14M19 5 5 19" />}
+	{name === 'prev' && <path d="m15 5-7 7 7 7" />}
+	{name === 'next' && <path d="m9 5 7 7-7 7" />}
+	{name === 'up' && <path d="m5 15 7-7 7 7" />}
+	{name === 'back' && <path d="M19 12H5m6-7-7 7 7 7" />}
+	{name === 'feed' && <><rect x="4" y="3.5" width="16" height="7" rx="1.5" /><rect x="4" y="13.5" width="16" height="7" rx="1.5" /></>}
+	{name === 'grid' && <><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="7" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /><rect x="13.5" y="13.5" width="7" height="7" rx="1" /></>}
+</svg>

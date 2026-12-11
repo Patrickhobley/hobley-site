@@ -1,76 +1,253 @@
 ---
 import Base from '../../layouts/Base.astro';
-import GalleryGrid from '../../components/GalleryGrid.astro';
-import { getGallery, getManagedGallery } from '../../lib/gallery';
-import '../../styles/gallery.css';
+import Icon from '../../components/Icon.astro';
+import Viewer from '../../components/Viewer.astro';
+import { getGallery } from '../../lib/gallery';
+import profile from '../../content/profile.json';
+import '../../styles/feed.css';
 
-// Uploads from /manage show here; until the first upload, the sample items are shown.
-export const prerender = false;
-const managed = await getManagedGallery((Astro.locals as any).runtime?.env?.DB);
-const { items, usedTags } = managed ?? (await getGallery());
-Astro.response.headers.set('Cache-Control', 'public, max-age=30');
-const photos = items.filter((i) => i.kind === 'image').length;
-const videos = items.filter((i) => i.kind === 'video').length;
-const tagCount = (slug: string) => items.filter((i) => i.tags.some((t) => t.slug === slug)).length;
+const { collections, feed, total } = await getGallery();
+const byslug = Object.fromEntries(collections.map((c) => [c.slug, c]));
 ---
 
 <Base
 	title="Gallery"
-	description="Photography and video by Patrick Hobley: property interiors and exteriors, festivals, events and press."
-	scene={false}
+	description="Photography by Patrick Hobley: festivals, events and press. Scroll the feed or open a collection."
+	footer={false}
 >
-	<div class="g-menu" slot="extra">
-		<nav aria-label="Gallery categories">
-			<ul class="chips">
-				<li>
-					<button type="button" class="chip" data-filter="" aria-pressed="true">All</button>
-				</li>
-				{
-					photos > 0 && (
-						<li>
-							<button type="button" class="chip" data-filter="kind:image" aria-pressed="false">
-								Photos <span class="chip-n">{photos}</span>
-							</button>
+	<div class="ig">
+		<header class="ig-profile">
+			<div class="ig-avatar"><img src={profile.avatar} width="88" height="88" alt="" /></div>
+			<div class="ig-who">
+				<h1>{profile.name}</h1>
+				<ul class="ig-stats">
+					<li><strong>{total}</strong> photos</li>
+					<li><strong>{collections.length}</strong> collections</li>
+				</ul>
+			</div>
+			<p class="ig-bio">
+				<b>{profile.subtitle}</b>
+				<span>Photography: festivals, events and press.</span>
+			</p>
+			<div class="ig-btns">
+				<a class="ig-btn" href="mailto:patrick@hobley.me">Email</a>
+				<a class="ig-btn" href="https://www.alamy.com/portfolio/hobley" target="_blank" rel="noopener noreferrer">Alamy</a>
+				<a class="ig-btn" href="https://www.instagram.com/hobley/" target="_blank" rel="noopener noreferrer">Instagram</a>
+			</div>
+		</header>
+
+		<ul class="ig-highlights" aria-label="Collections">
+			{
+				collections.map((c) => (
+					<li>
+						<a class="hl" href={`/gallery/${c.slug}/`}>
+							<span class="hl-ring"><img src={c.cover.thumb} alt="" width="72" height="72" loading="lazy" decoding="async" /></span>
+							<span class="hl-name">{c.title}</span>
+						</a>
+					</li>
+				))
+			}
+		</ul>
+
+		<div class="ig-tabs" role="tablist" aria-label="Gallery view">
+			<button type="button" class="ig-tab" role="tab" id="tab-feed" aria-selected="true" aria-controls="feed"><Icon name="feed" /><span>Feed</span></button>
+			<button type="button" class="ig-tab" role="tab" id="tab-grid" aria-selected="false" aria-controls="grid"><Icon name="grid" /><span>Grid</span></button>
+		</div>
+
+		<ol class="feed" id="feed" role="tabpanel" aria-labelledby="tab-feed">
+			{
+				feed.map((p, i) => {
+					const c = byslug[p.collection];
+					return (
+						<li class="post" id={p.id} style={`--ar:${p.ratio}`}>
+							<header class="post-head">
+								<a class="post-av" href={`/gallery/${c.slug}/`} aria-label={c.title}>
+									<img src={c.cover.thumb} alt="" width="36" height="36" loading="lazy" />
+								</a>
+								<div class="post-line">
+									<a class="post-who" href={`/gallery/${c.slug}/`}>{c.title}</a>
+									<span class="post-when">{p.when}</span>
+								</div>
+							</header>
+							<div class="post-media" data-like-zone>
+								<img
+									src={p.thumb}
+									srcset={`${p.thumb} 800w, ${p.image} ${p.width}w`}
+									sizes="(min-width: 38rem) 38rem, 100vw"
+									width={p.width}
+									height={p.height}
+									alt={p.alt}
+									loading={i < 2 ? 'eager' : 'lazy'}
+									decoding="async"
+									draggable="false"
+								/>
+								<span class="burst" aria-hidden="true"><Icon name="heart" /></span>
+							</div>
+							<div class="post-actions">
+								<button type="button" class="act like" aria-pressed="false" aria-label={`Favourite ${p.title}`} data-like={p.id}><Icon name="heart" /></button>
+								<button type="button" class="act" aria-label={`Share ${p.title}`} data-share={p.id} data-title={p.title}><Icon name="share" /></button>
+								<button
+									type="button"
+									class="act expand"
+									aria-label={`View ${p.title} full screen`}
+									data-view="feed"
+									data-label="Feed"
+									data-full={p.image}
+									data-thumb={p.thumb}
+									data-title={p.title}
+									data-caption={p.caption}
+									data-alt={p.alt}
+								>
+									<Icon name="expand" />
+								</button>
+							</div>
+							<p class="post-cap">
+								<a class="post-who" href={`/gallery/${c.slug}/`}>{c.title}</a>
+								<b>{p.title}</b>{p.caption ? ` ${p.caption}` : ''}
+							</p>
+							<p class="post-tags">{p.hashtags.join(' ')}</p>
 						</li>
-					)
-				}
-				{
-					videos > 0 && (
-						<li>
-							<button type="button" class="chip" data-filter="kind:video" aria-pressed="false">
-								Videos <span class="chip-n">{videos}</span>
-							</button>
-						</li>
-					)
-				}
-				{
-					usedTags.map((tag) => (
-						<li>
-							<button type="button" class="chip" data-filter={tag.slug} aria-pressed="false">
-								{tag.title} <span class="chip-n">{tagCount(tag.slug)}</span>
-							</button>
-						</li>
-					))
-				}
-			</ul>
-		</nav>
+					);
+				})
+			}
+		</ol>
+
+		<ul class="photo-grid" id="grid" role="tabpanel" aria-labelledby="tab-grid" hidden>
+			{
+				feed.map((p) => (
+					<li>
+						<button type="button" class="gtile" data-go={p.id} aria-label={`Show ${p.title} in the feed`}>
+							<img src={p.thumb} alt={p.alt} width="400" height="400" loading="lazy" decoding="async" />
+						</button>
+					</li>
+				))
+			}
+		</ul>
+
+		<p class="feed-end" id="feed-end">That's everything for now. <a href="mailto:patrick@hobley.me">Get in touch</a> about a photo.</p>
 	</div>
 
-	<section class="g-wrap">
-		<h1 class="g-title">Gallery</h1>
-		<p class="g-lede">Photography and video: property, festivals, events and press. Pick a category above, or tap any print to see it full size.</p>
-		{
-			items.length > 0 ? (
-				<>
-					<p class="g-count" data-count aria-live="polite" />
-					<GalleryGrid items={items} />
-					<p class="g-empty" data-filter-empty hidden>
-						Nothing in this category yet.
-					</p>
-				</>
-			) : (
-				<p class="g-empty">New work is on its way. Check back soon.</p>
-			)
-		}
-	</section>
+	<button type="button" class="to-top" id="to-top" aria-label="Back to top"><Icon name="up" /></button>
+	<p class="toast" id="toast" role="status"></p>
+	<Viewer />
 </Base>
+
+<script>
+	import { initViewer } from '../../scripts/viewer';
+	initViewer();
+
+	const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+	const feed = $('feed');
+	const grid = $('grid');
+	const end = $('feed-end');
+	const tabs = [$('tab-feed'), $('tab-grid')];
+
+	// Tabs: Feed and Grid swap places. Tapping a grid tile jumps to that photo in the feed, like Instagram.
+	const setTab = (name: 'feed' | 'grid') => {
+		tabs.forEach((t) => t.setAttribute('aria-selected', String(t.id === `tab-${name}`)));
+		feed.hidden = name !== 'feed';
+		end.hidden = name !== 'feed';
+		grid.hidden = name !== 'grid';
+	};
+	const goTo = (id: string, smooth = false) => {
+		setTab('feed');
+		const post = document.getElementById(id);
+		if (!post) return;
+		post.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'instant' });
+		history.replaceState(null, '', `#${id}`);
+	};
+	tabs[0].onclick = () => {
+		setTab('feed');
+		history.replaceState(null, '', location.pathname);
+	};
+	tabs[1].onclick = () => {
+		setTab('grid');
+		history.replaceState(null, '', '#grid');
+		window.scrollTo({ top: Math.min(window.scrollY, $('tab-feed').parentElement!.offsetTop - 56), behavior: 'instant' });
+	};
+	grid.addEventListener('click', (e) => {
+		const t = (e.target as HTMLElement).closest<HTMLElement>('[data-go]');
+		if (t) goTo(t.dataset.go!);
+	});
+	const fromHash = () => {
+		const h = decodeURIComponent(location.hash.slice(1));
+		if (h === 'grid') setTab('grid');
+		else if (h) goTo(h);
+	};
+	fromHash();
+	// Images above the target finish loading after the jump, so settle once more.
+	if (location.hash.length > 1 && location.hash !== '#grid') setTimeout(fromHash, 400);
+
+	// Favourites are kept on this device only (no accounts, no counts).
+	let liked = new Set<string>();
+	try {
+		liked = new Set(JSON.parse(localStorage.getItem('hobley:favs') || '[]'));
+	} catch {}
+	const saveLikes = () => {
+		try {
+			localStorage.setItem('hobley:favs', JSON.stringify([...liked]));
+		} catch {}
+	};
+	const paint = (btn: HTMLElement) => btn.setAttribute('aria-pressed', String(liked.has(btn.dataset.like!)));
+	document.querySelectorAll<HTMLElement>('[data-like]').forEach(paint);
+	const setLike = (btn: HTMLElement, on: boolean) => {
+		const id = btn.dataset.like!;
+		if (on) liked.add(id);
+		else liked.delete(id);
+		paint(btn);
+		btn.classList.remove('pop');
+		void btn.offsetWidth;
+		if (on) btn.classList.add('pop');
+		saveLikes();
+	};
+	feed.addEventListener('click', (e) => {
+		const like = (e.target as HTMLElement).closest<HTMLElement>('[data-like]');
+		if (like) setLike(like, !liked.has(like.dataset.like!));
+	});
+	// Double-tap (or double-click) a photo to favourite it.
+	feed.addEventListener('dblclick', (e) => {
+		const zone = (e.target as HTMLElement).closest<HTMLElement>('[data-like-zone]');
+		if (!zone) return;
+		const post = zone.closest<HTMLElement>('.post')!;
+		setLike(post.querySelector<HTMLElement>('[data-like]')!, true);
+		const burst = zone.querySelector<HTMLElement>('.burst')!;
+		burst.classList.remove('on');
+		void burst.offsetWidth;
+		burst.classList.add('on');
+	});
+	// iOS Safari does not fire dblclick on images, so catch the second tap ourselves.
+	let lastTap = 0;
+	feed.addEventListener('pointerup', (e) => {
+		if (e.pointerType !== 'touch') return;
+		const zone = (e.target as HTMLElement).closest<HTMLElement>('[data-like-zone]');
+		if (!zone) return;
+		const now = Date.now();
+		if (now - lastTap < 320) zone.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+		lastTap = now;
+	});
+
+	const toast = $('toast');
+	let timer = 0;
+	const say = (text: string) => {
+		toast.textContent = text;
+		toast.classList.add('show');
+		clearTimeout(timer);
+		timer = window.setTimeout(() => toast.classList.remove('show'), 1800);
+	};
+	feed.addEventListener('click', async (e) => {
+		const b = (e.target as HTMLElement).closest<HTMLElement>('[data-share]');
+		if (!b) return;
+		const url = `${location.origin}/gallery/#${b.dataset.share}`;
+		try {
+			if (navigator.share) await navigator.share({ title: b.dataset.title, url });
+			else {
+				await navigator.clipboard.writeText(url);
+				say('Link copied');
+			}
+		} catch {}
+	});
+
+	const top = $('to-top');
+	addEventListener('scroll', () => top.classList.toggle('show', scrollY > innerHeight * 1.5), { passive: true });
+	top.onclick = () => scrollTo({ top: 0, behavior: 'smooth' });
+</script>

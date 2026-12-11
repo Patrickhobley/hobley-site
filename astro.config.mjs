@@ -1,14 +1,10 @@
 // @ts-check
 import { defineConfig } from "astro/config";
-import mdx from "@astrojs/mdx";
-import sitemap from "@astrojs/sitemap";
-
 import cloudflare from "@astrojs/cloudflare";
 
-// https://astro.build/config
+// Dark version of hobley.me, served from dark.hobley.me only.
 export default defineConfig({
-	site: "https://hobley.me",
-	integrations: [mdx(), sitemap({ filter: (page) => !/\/vco/i.test(page) })],
+	site: "https://dark.hobley.me",
 	adapter: cloudflare({
 		platformProxy: {
 			enabled: true,

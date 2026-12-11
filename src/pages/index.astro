@@ -26,8 +26,8 @@ const socialStart = n;
 
 const palette = ['#e4572e', '#f2a900', '#2e86ab', '#3bb273', '#7768ae', '#e0457b', '#1b998b', '#4361ee'];
 const isEmail = (url: string) => url.startsWith('mailto:');
-// Links to this site open in the same tab and stay on whichever address you are using.
-const isHome = (url: string) => /^https?:\/\/(www\.)?hobley\.me(\/|$)/.test(url);
+// Pages that exist on this dark site open in the same tab. Everything else (such as Donate) goes to the main site.
+const isHome = (url: string) => /^https?:\/\/(www\.)?hobley\.me(\/(gallery|vco|book)(\/|$|\?)|\/?$)/.test(url);
 const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?hobley\.me/, '') || '/' : url);
 ---
 

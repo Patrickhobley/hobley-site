@@ -1,5 +1,5 @@
 {
-	"name": "hobley-site",
+	"name": "hobley-dark",
 	"description": "Build a personal website, blog, or portfolio with Astro.",
 	"cloudflare": {
 		"label": "Astro Framework Starter",
@@ -13,12 +13,8 @@
 	},
 	"dependencies": {
 		"@astrojs/cloudflare": "12.6.12",
-		"@astrojs/mdx": "4.3.13",
-		"@astrojs/rss": "4.0.14",
-		"@astrojs/sitemap": "3.6.1",
 		"astro": "5.16.9",
 		"client-zip": "^2.6.0",
-		"photoswipe": "^5.4.4",
 		"typescript": "5.9.3"
 	},
 	"devDependencies": {

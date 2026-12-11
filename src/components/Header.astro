@@ -1,11 +1,13 @@
 ---
-// Top bar on every page: just the "hobley" logo, which goes home.
-// Pages can add a second row (the gallery's category filters) through the "extra" slot.
+// Top bar on every page: the "hobley" logo (home) and a Gallery link.
+const here = Astro.url.pathname;
 ---
 
 <header class="site-bar">
 	<div class="bar-row">
 		<a class="g-mark" href="/" aria-label="hobley, go to the home page">hobley</a>
+		<nav class="bar-nav" aria-label="Main">
+			<a href="/gallery/" aria-current={here.startsWith('/gallery') ? 'page' : undefined}>Gallery</a>
+		</nav>
 	</div>
-	<slot name="extra" />
 </header>
