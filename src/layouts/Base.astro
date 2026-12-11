@@ -16,9 +16,11 @@ interface Props {
 	noindex?: boolean;
 	/** No backdrop and no music player (admin pages). */
 	bare?: boolean;
+	/** Leave out the footer (the gallery feed has its own end of page). */
+	footer?: boolean;
 }
 
-const { title, description = SITE_DESCRIPTION, image, scene = true, splash = false, noindex = false, bare = false } = Astro.props;
+const { title, description = SITE_DESCRIPTION, image, scene = true, splash = false, noindex = false, bare = false, footer = true } = Astro.props;
 const fullTitle = title ? `${title} | ${SITE_TITLE}` : SITE_TITLE;
 ---
 
@@ -29,12 +31,10 @@ const fullTitle = title ? `${title} | ${SITE_TITLE}` : SITE_TITLE;
 	</head>
 	<body>
 		<a class="skip" href="#content">Skip to content</a>
-		<Header>
-			<slot name="extra" slot="extra" />
-		</Header>
+		<Header />
 		<main id="content">
 			<slot />
 		</main>
-		<Footer />
+		{footer && <Footer />}
 	</body>
 </html>

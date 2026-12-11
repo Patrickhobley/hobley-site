@@ -1,0 +1,129 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import Viewer from '../../components/Viewer.astro';
+import { getGallery } from '../../lib/gallery';
+import '../../styles/feed.css';
+
+export async function getStaticPaths() {
+	const { collections } = await getGallery();
+	return collections.map((c) => ({ params: { collection: c.slug }, props: { c, all: collections } }));
+}
+
+const { c, all } = Astro.props;
+const many = c.sections.length > 1;
+---
+
+<Base title={c.title} description={`${c.title}: ${c.blurb}`}>
+	<section class="col" data-single={many ? undefined : ''}>
+		<a class="col-back" href="/gallery/"><Icon name="back" /> Gallery</a>
+		<h1>{c.title}</h1>
+		<p class="col-blurb">{c.blurb}</p>
+		<p class="col-meta">{c.photos.length} photos · {c.span}</p>
+
+		{
+			many && (
+				<nav class="col-bar" aria-label="Sets">
+					<div class="col-chips">
+						<button type="button" data-show="" aria-pressed="true">All <span>{c.photos.length}</span></button>
+						{c.sections.map((s, i) => (
+							<button type="button" data-show={i} aria-pressed="false">{s.name} <span>{s.photos.length}</span></button>
+						))}
+					</div>
+				</nav>
+			)
+		}
+
+		{
+			c.sections.map((s, i) => (
+				<section class:list={['set', { open: !many }]} data-group={i} data-name={s.name}>
+					{many && (
+						<header>
+							<h2><button type="button" class="toggle" aria-expanded="false" aria-controls={`t${i}`}>{s.name} <span>{s.photos.length}</span></button></h2>
+						</header>
+					)}
+					<ul class="tiles" id={`t${i}`}>
+						{s.photos.map((p, n) => (
+							<li>
+								<button
+									type="button"
+									class="gtile"
+									aria-label={`View ${p.title}`}
+									data-view="col"
+									data-label={many ? `${s.name}` : c.title}
+									data-full={p.image}
+									data-thumb={p.thumb}
+									data-title={p.title}
+									data-caption={p.caption}
+									data-alt={p.alt}
+								>
+									<img src={p.thumb} alt={p.alt} width="400" height="400" loading={i === 0 && n < 6 ? 'eager' : 'lazy'} decoding="async" />
+								</button>
+							</li>
+						))}
+					</ul>
+					{many && s.photos.length > 3 && (
+						<button type="button" class="more" aria-controls={`t${i}`}>See all {s.photos.length}</button>
+					)}
+				</section>
+			))
+		}
+
+		<p class="col-more-title">More collections</p>
+		<ul class="ig-highlights col-more">
+			{
+				all
+					.filter((o) => o.slug !== c.slug)
+					.map((o) => (
+						<li>
+							<a class="hl" href={`/gallery/${o.slug}/`}>
+								<span class="hl-ring"><img src={o.cover.thumb} alt="" width="72" height="72" loading="lazy" decoding="async" /></span>
+								<span class="hl-name">{o.title}</span>
+							</a>
+						</li>
+					))
+			}
+		</ul>
+		<p class="col-help">Photos by Patrick Hobley. Want a print or a licence? <a href="mailto:patrick@hobley.me">Get in touch</a>.</p>
+	</section>
+	<Viewer />
+</Base>
+
+<script>
+	import { initViewer } from '../../scripts/viewer';
+	initViewer();
+
+	const all = <T extends HTMLElement = HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
+
+	const open = (section: HTMLElement, on: boolean) => {
+		section.querySelector('.toggle')?.setAttribute('aria-expanded', String(on));
+		section.classList.toggle('open', on);
+		const more = section.querySelector<HTMLElement>('.more');
+		if (more) more.textContent = on ? 'Show less' : `See all ${section.querySelectorAll('.tiles li').length}`;
+	};
+
+	all<HTMLButtonElement>('.toggle').forEach((t) => {
+		t.onclick = () => open(t.closest<HTMLElement>('.set')!, t.getAttribute('aria-expanded') !== 'true');
+	});
+	all<HTMLButtonElement>('.more').forEach((m) => {
+		m.onclick = () => {
+			const section = m.closest<HTMLElement>('.set')!;
+			const on = !section.classList.contains('open');
+			open(section, on);
+			if (!on) section.scrollIntoView({ block: 'nearest' });
+		};
+	});
+	// Picking a name shows just that set, open. "All" goes back to the closed list.
+	all<HTMLButtonElement>('[data-show]').forEach((chip) => {
+		chip.onclick = () => {
+			all('[data-show]').forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
+			all('.set').forEach((g) => {
+				g.hidden = chip.dataset.show !== '' && g.dataset.group !== chip.dataset.show;
+				open(g, g.dataset.group === chip.dataset.show);
+			});
+			chip.scrollIntoView({ inline: 'center', block: 'nearest' });
+			const bar = document.querySelector<HTMLElement>('.col-bar');
+			if (bar && bar.getBoundingClientRect().top <= 56) window.scrollTo({ top: bar.offsetTop - 56, behavior: 'instant' });
+		};
+	});
+</script>

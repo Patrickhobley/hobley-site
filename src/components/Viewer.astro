@@ -1,0 +1,20 @@
+---
+import Icon from './Icon.astro';
+---
+
+<!-- Full-screen photo viewer shared by the feed and the collection pages (see scripts/viewer.ts). -->
+<dialog id="viewer" aria-label="Photo viewer">
+	<div class="v-head">
+		<span id="v-count" aria-live="polite"></span>
+		<button type="button" id="v-close" aria-label="Close"><Icon name="close" /></button>
+	</div>
+	<div class="v-stage">
+		<button type="button" id="v-prev" aria-label="Previous photo"><Icon name="prev" /></button>
+		<img id="v-img" alt="" />
+		<button type="button" id="v-next" aria-label="Next photo"><Icon name="next" /></button>
+	</div>
+	<div class="v-foot">
+		<strong id="v-title"></strong>
+		<span id="v-cap"></span>
+	</div>
+</dialog>
