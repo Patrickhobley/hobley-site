@@ -36,7 +36,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 						{g.ids.map((id, n) => (
 							<div class="tile" data-id={id}>
 								<button type="button" class="shot" aria-label={`View ${g.name}, photo ${n + 1}`}>
-									<img src={`https://drive.google.com/thumbnail?id=${id}&sz=w500`} alt="" loading="lazy" referrerpolicy="no-referrer" />
+									<img src={`/api/vco/p/s/${id}`} alt="" loading="lazy" decoding="async" />
 								</button>
 								<a class="get" href={`/api/vco/${id}`} download aria-label={`Download ${g.name}, photo ${n + 1}`}>↓</a>
 							</div>
@@ -51,7 +51,7 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 			<p class="head"><span id="count"></span><button type="button" id="close" aria-label="Close">✕</button></p>
 			<div class="stage">
 				<button type="button" id="prev" aria-label="Previous photo">‹</button>
-				<img id="big" alt="" referrerpolicy="no-referrer" />
+				<img id="big" alt="" />
 				<button type="button" id="next" aria-label="Next photo">›</button>
 			</div>
 			<p class="foot"><a class="btn" id="save" download>Download high-res</a></p>
@@ -96,8 +96,12 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 	// Several photos are saved as zip files, a few dozen at a time so phones can cope.
 	const PART = 40;
 	const fetchFiles = async function* (ids: string[], done: () => void) {
-		for (const [i, id] of ids.entries()) {
-			const res = await fetch(`/api/vco/${id}`);
+		// Four photos are fetched at once, which is several times quicker than one by one.
+		const AHEAD = 4;
+		const queue = ids.slice(0, AHEAD).map((id) => fetch(`/api/vco/${id}`));
+		for (const [i] of ids.entries()) {
+			if (ids[i + AHEAD]) queue.push(fetch(`/api/vco/${ids[i + AHEAD]}`));
+			const res = await queue.shift()!;
 			if (!res.ok) throw new Error('download failed');
 			const file = res.headers.get('content-disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'photo.jpg';
 			yield { name: `${String(i + 1).padStart(3, '0')}-${file}`, input: res };
@@ -187,7 +191,13 @@ const total = groups.reduce((n, g) => n + g.ids.length, 0);
 		const show = (i: number) => {
 			at = (i + list.length) % list.length;
 			const id = idOf(list[at]);
-			el<HTMLImageElement>('big').src = `https://drive.google.com/thumbnail?id=${id}&sz=w1600`;
+			// Show the small preview at once, then swap in the sharp one; get the neighbours ready too.
+		const big = el<HTMLImageElement>('big');
+		big.src = `/api/vco/p/s/${id}`;
+		const sharp = new Image();
+		sharp.onload = () => idOf(list[at]) === id && (big.src = sharp.src);
+		sharp.src = `/api/vco/p/l/${id}`;
+		for (const n of [at + 1, at - 1]) new Image().src = `/api/vco/p/l/${idOf(list[(n + list.length) % list.length])}`;
 			el<HTMLAnchorElement>('save').href = `/api/vco/${id}`;
 			el('count').textContent = `${list[at].closest<HTMLElement>('[data-group]')!.dataset.name} · ${at + 1} of ${list.length}`;
 		};
