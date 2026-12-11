@@ -33,7 +33,7 @@ export function initStories() {
 	let at = 0;
 	let token = 0;
 
-	const show = (i: number) => {
+	const show = (i: number): void => {
 		const story = data[slug];
 		if (i < 0) {
 			// Back past the first photo: previous collection, or restart this one.
@@ -76,7 +76,7 @@ export function initStories() {
 			...story.slides.map(() => {
 				const bar = document.createElement('span');
 				bar.className = 'st-bar';
-				bar.append(document.createElement('i'));
+				bar.appendChild(document.createElement("i"));
 				return bar;
 			}),
 		);
