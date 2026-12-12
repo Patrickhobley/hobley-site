@@ -133,6 +133,49 @@ q.addEventListener('keydown', (e) => {
 	}
 });
 
+// ---------- Full route list ----------
+const routesBox = $<HTMLDetailsElement>('bus-routes');
+function markCurrent(id: string) {
+	routesBox.querySelectorAll<HTMLElement>('button[data-id]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === id)));
+}
+function buildRouteList() {
+	const groups: [string, LineInfo[]][] = [
+		['Day buses', lines.filter((l) => l.mode !== 'river-bus' && !/^n\d/i.test(l.name))],
+		['Night buses', lines.filter((l) => l.mode !== 'river-bus' && /^n\d/i.test(l.name))],
+		['River buses', lines.filter((l) => l.mode === 'river-bus')],
+	];
+	const body = $('bus-routes-body');
+	body.replaceChildren();
+	for (const [title, items] of groups) {
+		if (!items.length) continue;
+		const h = document.createElement('h3');
+		h.textContent = `${title} (${items.length})`;
+		const ul = document.createElement('ul');
+		for (const l of items) {
+			const li = document.createElement('li');
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.dataset.id = l.id;
+			b.textContent = l.name;
+			b.setAttribute('aria-label', `Route ${l.name}`);
+			li.appendChild(b);
+			ul.appendChild(li);
+		}
+		body.appendChild(h);
+		body.appendChild(ul);
+	}
+	$('bus-routes-n').textContent = `(${lines.length})`;
+	routesBox.hidden = false;
+	const now = current();
+	if (now) markCurrent(now.id);
+}
+$('bus-routes-body').addEventListener('click', (e) => {
+	const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-id]');
+	if (!b) return;
+	routesBox.open = false;
+	select(b.dataset.id!);
+});
+
 // ---------- Drawing ----------
 function clearRoute() {
 	clearInterval(pollTimer);
@@ -264,6 +307,7 @@ async function select(raw: string) {
 	clearRoute();
 	history.replaceState(null, '', `#${encodeURIComponent(id)}`);
 	q.value = lineName(id);
+	markCurrent(id);
 	say(`Loading <b>${esc(q.value)}</b>…`);
 	try {
 		const side = (dir: string) => tfl(`/Line/${id}/Route/Sequence/${dir}`).catch((e) => (e instanceof NotFound ? null : Promise.reject(e)));
@@ -310,6 +354,7 @@ addEventListener('hashchange', () => {
 	} catch {
 		return;
 	}
+	buildRouteList();
 	const chips = $('bus-chips');
 	for (const id of QUICK) {
 		const l = lines.find((x) => x.id === id);

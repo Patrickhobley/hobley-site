@@ -32,6 +32,10 @@ import '../../styles/bus.css';
 			</div>
 			<p class="bus-status" id="bus-status" role="status">Pick a route to see its buses.</p>
 			<div class="bus-chips" id="bus-chips" aria-label="Popular routes"></div>
+			<details class="bus-routes" id="bus-routes" hidden>
+				<summary>All routes <span id="bus-routes-n"></span></summary>
+				<div class="bus-routes-body" id="bus-routes-body"></div>
+			</details>
 			<details class="bus-about">
 				<summary>About this map</summary>
 				<p>

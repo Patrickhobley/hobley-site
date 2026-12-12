@@ -21,6 +21,17 @@
 .bus-chips button { padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 999px; background: rgb(23 23 27 / 0.94); color: var(--ink); font: 700 0.9rem var(--display); cursor: pointer; }
 .bus-chips button:hover { border-color: var(--accent); color: var(--accent); }
 .bus-chips:empty { display: none; }
+.bus-routes { width: fit-content; max-width: 100%; border-radius: 0.9rem; background: rgb(23 23 27 / 0.94); color: var(--ink); font-size: 0.9rem; box-shadow: 0 4px 16px rgb(0 0 0 / 0.4); }
+.bus-routes[open] { width: 100%; }
+.bus-routes summary { padding: 0.4rem 0.8rem; cursor: pointer; color: var(--ink); }
+.bus-routes summary span { color: var(--mute); }
+.bus-routes-body { max-height: min(42dvh, 22rem); overflow-y: auto; overscroll-behavior: contain; padding: 0 0.6rem 0.6rem; }
+.bus-routes h3 { margin: 0.7rem 0.2rem 0.35rem; font: 700 0.72rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.bus-routes h3:first-child { margin-top: 0.2rem; }
+.bus-routes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); gap: 0.3rem; margin: 0; padding: 0; list-style: none; }
+.bus-routes button { width: 100%; padding: 0.35rem 0.1rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--wall); color: var(--ink); font: 700 0.85rem var(--display); cursor: pointer; }
+.bus-routes button:hover { border-color: var(--accent); color: var(--accent); }
+.bus-routes button[aria-current='true'] { border-color: #e8232e; background: #e8232e; color: #fff; }
 .bus-about { width: fit-content; max-width: 100%; border-radius: 0.9rem; background: rgb(23 23 27 / 0.94); color: var(--ink); font-size: 0.9rem; line-height: 1.45; box-shadow: 0 4px 16px rgb(0 0 0 / 0.4); }
 .bus-about summary { padding: 0.4rem 0.8rem; cursor: pointer; color: var(--mute); }
 .bus-about[open] { padding-bottom: 0.4rem; }
