@@ -13,7 +13,7 @@ import '../../styles/bus.css';
 
 		<div class="bus-ui">
 			<div class="bus-search">
-				<label class="sr-only" for="bus-q">Bus route</label>
+				<label class="sr-only" for="bus-q">Route, place or postcode</label>
 				<input
 					id="bus-q"
 					type="text"
@@ -26,14 +26,9 @@ import '../../styles/bus.css';
 					spellcheck="false"
 					inputmode="search"
 					enterkeyhint="go"
-					placeholder="Type a route number, like 38"
+					placeholder="Route, place or postcode"
 				/>
 				<ul id="bus-list" role="listbox" hidden></ul>
-			</div>
-			<div class="bus-search bus-place">
-				<label class="sr-only" for="place-q">Find buses near a place</label>
-				<input id="place-q" type="text" role="combobox" aria-expanded="false" aria-controls="place-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" inputmode="search" enterkeyhint="search" placeholder="Or find buses near a place or postcode" />
-				<ul id="place-list" role="listbox" hidden></ul>
 			</div>
 			<div class="bus-modes" id="bus-modes" role="group" aria-label="What to show">
 				<button type="button" data-mode="all" aria-pressed="true">Buses &amp; trains</button>
@@ -55,6 +50,7 @@ import '../../styles/bus.css';
 				</div>
 			</div>
 			<p class="bus-legend" id="bus-legend" role="status" hidden></p>
+			<p class="bus-dest" id="bus-dest" hidden>Going to <b id="bus-dest-name"></b><button type="button" id="bus-dest-clear" aria-label="Clear where you are going">×</button></p>
 			<p class="bus-chips-label" id="bus-chips-label" hidden></p>
 			<div class="bus-chips" id="bus-chips" aria-label="Suggested routes"></div>
 			<details class="bus-routes" id="bus-routes" hidden>
