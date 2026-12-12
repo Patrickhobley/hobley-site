@@ -3,8 +3,8 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-	buildTracks, minutes, placeBuses, shapeLines, shapePreds, shapeRoute, shapeStopPreds, stopBoard,
-	type Bus, type LineInfo, type Pred, type Route, type StopPred, type Track, type Dir,
+	approach, buildTracks, far, metres, minutes, placeBuses, shapeLines, shapeNearby, shapePreds, shapeRoute, shapeStopPreds, stopBoard,
+	type Approach, type Bus, type Here, type LineInfo, type Nearby, type Pred, type Route, type StopPred, type Track, type Dir,
 } from '../lib/bus';
 
 const API = 'https://api.tfl.gov.uk';
@@ -29,7 +29,7 @@ async function tfl(path: string, signal?: AbortSignal): Promise<any> {
 const map = L.map('map', { zoomControl: false, preferCanvas: true, minZoom: 9 }).setView([51.5074, -0.1278], 11);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 map.attributionControl.setPrefix(false);
-// OpenStreetMap's own tiles, darkened in CSS (see .leaflet-tile-pane in bus.css). Light use on a personal site is fine
+// OpenStreetMap's own tiles, tinted navy and white in CSS (see .leaflet-tile-pane in bus.css). Light use on a personal site is fine
 // under the OSM tile policy as long as the credit stays visible.
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 	maxZoom: 19,
@@ -49,9 +49,22 @@ let problem = ''; // shown beside the status while TfL is not answering
 let token = 0;
 let pollTimer = 0;
 let tickTimer = 0;
-const markers = new Map<string, { m: L.Marker; bus: Bus }>();
+const markers = new Map<string, { m: L.Marker; bus: Bus; rel: Approach | null; cls: string }>();
+let routeBounds: L.LatLngBounds | null = null;
 // The stop whose popup is open: what is due there on every route, kept fresh while it stays open.
 let openStop: { stopId: string; popup: L.Popup; preds: StopPred[] | null; age0: number; got: number; failed: boolean; html: string; timer: number; fitted?: boolean } | null = null;
+
+// Where the visitor is, if they have chosen to share it. It stays in this page: nothing is saved or sent anywhere
+// except a rounded position to TfL, to ask which stops are close by.
+let me: Here | null = null;
+let meAcc = 0;
+let watchId: number | null = null;
+let locBusy = false;
+let locMsg = '';
+let nearby: Nearby[] = [];
+let nearbyFrom: Here | null = null;
+let nearbyBusy = false;
+const youLayer = L.layerGroup().addTo(map);
 
 const status = $('bus-status');
 const say = (html: string, warn = false) => {
@@ -67,6 +80,9 @@ const q = $<HTMLInputElement>('bus-q');
 const list = $('bus-list');
 let shown: LineInfo[] = [];
 let active = -1;
+let typed = false; // false while the box only holds the name of the route on show
+const nearFor = (id: string) => nearby.find((n) => n.id === id);
+const byNear = (a: LineInfo, b: LineInfo) => (nearFor(a.id)?.d ?? 1e9) - (nearFor(b.id)?.d ?? 1e9);
 
 function closeList() {
 	list.hidden = true;
@@ -81,17 +97,25 @@ function paintList() {
 	});
 }
 function openList() {
-	const text = q.value.trim().toLowerCase();
-	if (!text || !lines.length) return closeList();
-	const starts = lines.filter((l) => l.name.toLowerCase().startsWith(text) || l.id.startsWith(text));
-	const has = lines.filter((l) => !starts.includes(l) && (l.name.toLowerCase().includes(text) || l.id.includes(text)));
-	shown = [...starts, ...has].slice(0, 8);
+	const text = typed ? q.value.trim().toLowerCase() : '';
+	if (!text) {
+		// Nothing typed yet: suggest the routes that stop near you.
+		if (!me || !nearby.length) return closeList();
+		shown = nearby.slice(0, 8).map((n) => lines.find((l) => l.id === n.id) ?? { id: n.id, name: n.name, mode: 'bus' });
+	} else {
+		if (!lines.length) return closeList();
+		const starts = lines.filter((l) => l.name.toLowerCase().startsWith(text) || l.id.startsWith(text));
+		const has = lines.filter((l) => !starts.includes(l) && (l.name.toLowerCase().includes(text) || l.id.includes(text)));
+		// Routes that stop near you come first.
+		shown = [...starts.sort(byNear), ...has.sort(byNear)].slice(0, 8);
+	}
 	list.replaceChildren(
 		...shown.map((l, i) => {
 			const li = document.createElement('li');
 			li.id = `bus-opt-${i}`;
 			li.setAttribute('role', 'option');
-			li.innerHTML = `<b>${esc(l.name)}</b><span>${l.mode === 'river-bus' ? 'River bus' : 'Bus'}</span>`;
+			const near = nearFor(l.id);
+			li.innerHTML = `<b>${esc(l.name)}</b><span>${near ? `${far(near.d)} away · ${esc(near.stop)}` : l.mode === 'river-bus' ? 'River bus' : 'Bus'}</span>`;
 			li.addEventListener('mousedown', (e) => {
 				e.preventDefault();
 				choose(l.id);
@@ -109,8 +133,12 @@ function choose(id: string) {
 	q.blur();
 	select(id);
 }
-q.addEventListener('input', openList);
+q.addEventListener('input', () => {
+	typed = true;
+	openList();
+});
 q.addEventListener('focus', () => {
+	typed = false;
 	q.select();
 	openList();
 });
@@ -189,24 +217,31 @@ function clearRoute() {
 	route = null;
 	tracks = null;
 	live = null;
+	paintLoc();
 }
 
 function drawRoute(r: Route) {
 	for (const dir of ['outbound', 'inbound'] as Dir[]) {
 		for (const path of r.dirs[dir].paths) {
-			L.polyline(path, { color: '#f3f1ea', weight: 3, opacity: 0.5, interactive: false }).addTo(roadLayer);
+			L.polyline(path, { color: '#ffffff', weight: 8, opacity: 0.95, interactive: false }).addTo(roadLayer); // white edge
+			L.polyline(path, { color: '#3a6ad6', weight: 4, opacity: 0.95, interactive: false }).addTo(roadLayer);
 		}
 	}
 	const bounds = L.latLngBounds([]);
 	for (const s of Object.values(r.stops)) {
 		bounds.extend([s.lat, s.lon]);
-		const dot = L.circleMarker([s.lat, s.lon], { radius: 4, color: '#1a1400', weight: 1, fillColor: '#f2b632', fillOpacity: 1 });
+		const dot = L.circleMarker([s.lat, s.lon], { radius: 4.5, color: '#0b2a6f', weight: 2, fillColor: '#ffffff', fillOpacity: 1 });
 		dot.bindPopup('', { closeButton: false, minWidth: 230, maxWidth: 320, className: 'stop-pop', autoPan: false });
 		dot.on('popupopen', (e) => beginStop(s.id, e.popup));
 		dot.on('popupclose', closeStop);
 		dot.addTo(stopLayer);
 	}
-	if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+	routeBounds = bounds.isValid() ? bounds : null;
+	if (bounds.isValid()) {
+		// Keep you in the picture when the route runs close enough to be useful.
+		if (me && Object.values(r.stops).some((s) => metres(me!, s) < 3000)) bounds.extend([me.lat, me.lon]);
+		map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+	}
 }
 
 function stopHtml(stopId: string) {
@@ -302,18 +337,24 @@ function closeStop() {
 	openStop = null;
 }
 
-function busHtml(b: Bus) {
+function busHtml(b: Bus, rel: Approach | null) {
 	const nxt = b.next ? `<div class="pop-sub">Next: ${esc(b.next.name)}, ${minutes(Math.max(0, b.next.eta))}</div>` : '';
-	return `<b>${esc(route ? lineName(route.id) : '')}</b> to ${esc(b.dest || 'unknown')}${nxt}<div class="pop-sub">${esc(b.v)}${b.idle ? ' · standing' : ''}</div>`;
+	const way = rel ? `<div class="pop-way"><span class="key ${rel}" aria-hidden="true"></span>${rel === 'towards' ? 'Heading towards you' : 'Heading away from you'}</div>` : '';
+	return `<b>${esc(route ? lineName(route.id) : '')}</b> to ${esc(b.dest || 'unknown')}${way}${nxt}<div class="pop-sub">${esc(b.v)}${b.idle ? ' · standing' : ''}</div>`;
 }
 
-function icon(b: Bus) {
+const pinClass = (b: Bus, rel: Approach | null) => {
+	const name = route ? lineName(route.id) : '';
+	return `bus-pin ${rel ?? 'unk'}${name.length > 3 ? ' long' : ''}${b.idle ? ' idle' : ''}`;
+};
+
+function icon(b: Bus, cls: string) {
 	const name = route ? lineName(route.id) : '';
 	return L.divIcon({
-		className: `bus-pin${name.length > 3 ? ' long' : ''}${b.idle ? ' idle' : ''}`,
+		className: cls,
 		html: `<i></i><b>${esc(name)}</b>`,
-		iconSize: [26, 26],
-		iconAnchor: [13, 13],
+		iconSize: [30, 30],
+		iconAnchor: [15, 15],
 	});
 }
 
@@ -321,25 +362,32 @@ function render() {
 	if (!route || !tracks || !live) return;
 	const buses = placeBuses(route, tracks, live.preds, elapsed());
 	const keep = new Set<string>();
+	let toward = 0;
 	for (const b of buses) {
 		keep.add(b.key);
+		const rel = me ? approach(b, me).state : null;
+		if (rel === 'towards') toward++;
+		const cls = pinClass(b, rel);
 		const have = markers.get(b.key);
 		if (have) {
 			have.m.setLatLng([b.lat, b.lon]);
-			const el = have.m.getElement();
-			el?.style.setProperty('--h', `${b.heading}deg`);
-			if (have.bus.idle !== b.idle) {
-				have.m.setIcon(icon(b));
-				have.m.getElement()?.style.setProperty('--h', `${b.heading}deg`);
+			if (have.cls !== cls) {
+				have.m.setIcon(icon(b, cls)); // colour or fade changed: draw it again
+				have.cls = cls;
 			}
+			have.m.getElement()?.style.setProperty('--h', `${b.heading}deg`);
 			have.bus = b;
-			if (have.m.isPopupOpen()) have.m.getPopup()!.setContent(busHtml(b));
+			have.rel = rel;
+			if (have.m.isPopupOpen()) have.m.getPopup()!.setContent(busHtml(b, rel));
 		} else {
-			const m = L.marker([b.lat, b.lon], { icon: icon(b), keyboard: false, riseOnHover: true });
-			m.bindPopup(() => busHtml(markers.get(b.key)?.bus ?? b), { closeButton: false });
+			const m = L.marker([b.lat, b.lon], { icon: icon(b, cls), keyboard: false, riseOnHover: true });
+			m.bindPopup(() => {
+				const cur = markers.get(b.key);
+				return busHtml(cur?.bus ?? b, cur ? cur.rel : rel);
+			}, { closeButton: false });
 			m.addTo(busLayer);
 			m.getElement()?.style.setProperty('--h', `${b.heading}deg`);
-			markers.set(b.key, { m, bus: b });
+			markers.set(b.key, { m, bus: b, rel, cls });
 		}
 	}
 	for (const [key, v] of markers) {
@@ -351,7 +399,7 @@ function render() {
 	showStop();
 	const ago = Math.round((performance.now() - live.got) / 1000);
 	say(
-		`<b>${esc(lineName(route.id))}</b> · ${buses.length} ${buses.length === 1 ? 'bus' : 'buses'} · updated ${ago < 3 ? 'just now' : `${ago}s ago`}` +
+		`<b>${esc(lineName(route.id))}</b> · ${buses.length} ${buses.length === 1 ? 'bus' : 'buses'}${me && buses.length ? ` · ${toward} towards you` : ''} · updated ${ago < 3 ? 'just now' : `${ago}s ago`}` +
 			(problem ? ` · <span class="warn">${esc(problem)}</span>` : ''),
 	);
 }
@@ -404,6 +452,7 @@ async function select(raw: string) {
 		q.value = route.name;
 		drawRoute(route);
 		render();
+		paintLoc();
 		if (!preds.length) say(`<b>${esc(route.name)}</b> · no live buses right now (it may not be running at this hour)`);
 		startPolling(run);
 	} catch (e) {
@@ -428,6 +477,152 @@ addEventListener('hashchange', () => {
 	if (id && id !== route?.id) select(id);
 });
 
+// ---------- Suggestions under the search box ----------
+function paintChips() {
+	const items = me && nearby.length
+		? nearby.slice(0, 10).map((n) => ({ id: n.id, name: n.name, sub: far(n.d) }))
+		: QUICK.flatMap((id) => {
+				const l = lines.find((x) => x.id === id);
+				return l ? [{ id: l.id, name: l.name, sub: '' }] : [];
+			});
+	const label = $('bus-chips-label');
+	label.textContent = me && nearby.length ? 'Routes near you' : 'Popular routes';
+	label.hidden = !items.length;
+	$('bus-chips').replaceChildren(
+		...items.map((it) => {
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.innerHTML = `${esc(it.name)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}`;
+			b.setAttribute('aria-label', `Show route ${it.name}${it.sub ? `, ${it.sub} away` : ''}`);
+			b.addEventListener('click', () => select(it.id));
+			return b;
+		}),
+	);
+}
+
+// ---------- Your location ----------
+const locBtn = $<HTMLButtonElement>('bus-locate');
+const locOff = $<HTMLButtonElement>('bus-locate-off');
+const legend = $('bus-legend');
+
+function paintLoc() {
+	$('bus-locate-text').textContent = locBusy ? 'Finding you…' : me ? 'Centre on me' : 'Use my location';
+	locBtn.classList.toggle('on', !!me);
+	locOff.hidden = watchId === null;
+	if (locMsg) {
+		legend.className = 'bus-legend warn';
+		legend.textContent = locMsg;
+	} else if (me && route) {
+		legend.className = 'bus-legend';
+		legend.innerHTML = '<span class="key towards" aria-hidden="true"></span>Towards you<span class="key away" aria-hidden="true"></span>Away from you';
+	} else if (me) {
+		legend.className = 'bus-legend';
+		legend.textContent = 'Pick a route to see which buses are heading your way.';
+	}
+	legend.hidden = !(locMsg || me);
+}
+
+function drawMe() {
+	youLayer.clearLayers();
+	if (!me) return;
+	if (meAcc > 20 && meAcc < 1500) L.circle([me.lat, me.lon], { radius: meAcc, color: '#0b2a6f', weight: 1, opacity: 0.35, fillColor: '#0b2a6f', fillOpacity: 0.08, interactive: false }).addTo(youLayer);
+	L.marker([me.lat, me.lon], {
+		icon: L.divIcon({ className: 'you-pin', html: '<b></b><span>You</span>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+		interactive: false,
+		keyboard: false,
+		zIndexOffset: 500,
+	}).addTo(youLayer);
+}
+
+function onFix(pos: GeolocationPosition) {
+	const first = !me;
+	me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+	meAcc = pos.coords.accuracy || 0;
+	locBusy = false;
+	locMsg = '';
+	drawMe();
+	paintLoc();
+	loadNearby();
+	if (first) {
+		if (!route) map.setView([me.lat, me.lon], 16);
+		else if (routeBounds && !map.getBounds().contains([me.lat, me.lon])) {
+			const all = L.latLngBounds(routeBounds.getSouthWest(), routeBounds.getNorthEast()).extend([me.lat, me.lon]);
+			if (all.getSouthWest().distanceTo(all.getNorthEast()) < 30000) map.fitBounds(all, { padding: [40, 40], maxZoom: 15 });
+		}
+	}
+	render();
+}
+
+function onLocErr(e: GeolocationPositionError) {
+	stopLocation();
+	locMsg = e.code === 1 ? 'Location is blocked for this site. Allow it in your browser to colour buses by direction.' : 'Could not find you just now. Try again.';
+	paintLoc();
+}
+
+function startLocation() {
+	if (!('geolocation' in navigator)) {
+		locMsg = 'This browser cannot share your location.';
+		paintLoc();
+		return;
+	}
+	if (watchId !== null) {
+		if (me) map.setView([me.lat, me.lon], Math.max(map.getZoom(), 16)); // already on: bring me back to the map
+		return;
+	}
+	locMsg = '';
+	locBusy = true;
+	paintLoc();
+	watchId = navigator.geolocation.watchPosition(onFix, onLocErr, { enableHighAccuracy: false, maximumAge: 10000, timeout: 30000 });
+}
+
+function stopLocation() {
+	if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+	watchId = null;
+	locBusy = false;
+	me = null;
+	nearby = [];
+	nearbyFrom = null;
+	youLayer.clearLayers();
+	paintChips();
+	paintLoc();
+	render();
+}
+
+async function loadNearby() {
+	if (!me || nearbyBusy || (nearbyFrom && metres(me, nearbyFrom) < 250)) return;
+	nearbyBusy = true;
+	const here = me;
+	try {
+		// Rounded to about 100 m before it leaves the page.
+		const ask = (radius: number) =>
+			tfl(`/StopPoint?lat=${here.lat.toFixed(3)}&lon=${here.lon.toFixed(3)}&stopTypes=NaptanPublicBusCoachTram&radius=${radius}&modes=bus`);
+		let found = shapeNearby(await ask(600), here);
+		if (!found.length) found = shapeNearby(await ask(1500), here);
+		if (me) {
+			nearby = found;
+			nearbyFrom = here;
+		}
+	} catch {
+		setTimeout(loadNearby, 20000); // TfL busy or offline: try again shortly
+	} finally {
+		nearbyBusy = false;
+	}
+	paintChips();
+	if (document.activeElement === q) openList();
+}
+
+locBtn.addEventListener('click', startLocation);
+locOff.addEventListener('click', () => {
+	locMsg = '';
+	stopLocation();
+});
+// If they have already said yes to this site, pick it up straight away without asking again.
+navigator.permissions
+	?.query({ name: 'geolocation' as PermissionName })
+	.then((p) => p.state === 'granted' && startLocation())
+	.catch(() => {});
+
+// ---------- Start ----------
 (async () => {
 	const fromHash = decodeURIComponent(location.hash.slice(1));
 	if (fromHash) select(fromHash);
@@ -437,17 +632,7 @@ addEventListener('hashchange', () => {
 		return;
 	}
 	buildRouteList();
-	const chips = $('bus-chips');
-	for (const id of QUICK) {
-		const l = lines.find((x) => x.id === id);
-		if (!l) continue;
-		const b = document.createElement('button');
-		b.type = 'button';
-		b.textContent = l.name;
-		b.setAttribute('aria-label', `Show route ${l.name}`);
-		b.addEventListener('click', () => select(l.id));
-		chips.appendChild(b);
-	}
+	paintChips();
 	const now = current();
 	if (now) q.value = now.name;
 	else if (fromHash) q.value = lineName(fromHash.toLowerCase());

@@ -29,6 +29,9 @@ export interface Bus {
 	idle: boolean;
 	dest: string;
 	next: { id: string; name: string; eta: number } | null;
+	/** the branch it is on and how far along it (metres), so we can tell where it is heading */
+	track: Track;
+	arc: number;
 }
 
 const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
@@ -294,7 +297,7 @@ export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pr
 			}
 		}
 		const pt = pointAt(track, arc);
-		buses.push({ key: v, v, dir, lat: pt.lat, lon: pt.lon, heading: pt.heading, idle, dest: ps[0].to, next });
+		buses.push({ key: v, v, dir, lat: pt.lat, lon: pt.lon, heading: pt.heading, idle, dest: ps[0].to, next, track, arc });
 	}
 	return buses;
 }
@@ -323,6 +326,86 @@ export function stopBoard(preds: StopPred[], elapsed: number, limit = 8) {
 		.map((p) => ({ ...p, eta: Math.max(0, p.eta) }))
 		.sort((a, b) => a.eta - b.eta)
 		.slice(0, limit);
+}
+
+// ---------- Towards you, or away? ----------
+
+export interface Here { lat: number; lon: number }
+export type Approach = 'towards' | 'away';
+
+interface Pass { arc: number; d: number }
+const passes = new WeakMap<Track, { lat: number; lon: number; list: Pass[]; min: number }>();
+
+/** Every place along the track that comes close to `me`: the arc position and how near it gets. */
+function nearPasses(t: Track, me: Here) {
+	const have = passes.get(t);
+	if (have && have.lat === me.lat && have.lon === me.lon) return have;
+	const cos = Math.cos((me.lat * Math.PI) / 180);
+	const all: Pass[] = [];
+	let min = Infinity;
+	for (let i = 0; i < t.pts.length - 1; i++) {
+		const a = t.pts[i];
+		const b = t.pts[i + 1];
+		const ax = (a[1] - me.lon) * M_LON * cos;
+		const ay = (a[0] - me.lat) * M_LAT;
+		const bx = (b[1] - me.lon) * M_LON * cos;
+		const by = (b[0] - me.lat) * M_LAT;
+		const dx = bx - ax;
+		const dy = by - ay;
+		const len2 = dx * dx + dy * dy;
+		const f = len2 > 0 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0;
+		const d = Math.hypot(ax + f * dx, ay + f * dy);
+		all.push({ arc: t.cum[i] + f * (t.cum[i + 1] - t.cum[i]), d });
+		if (d < min) min = d;
+	}
+	// Only the passes that are about as close as the closest one count. A loop that goes by twice has two.
+	const list = all.filter((p) => p.d <= min + 60);
+	const out = { lat: me.lat, lon: me.lon, list, min };
+	passes.set(t, out);
+	return out;
+}
+
+/**
+ * Is this bus on its way to the closest point of its route to `me` (towards), or has it gone past (away)?
+ * `d` is how close the bus gets to you on that pass, in metres.
+ */
+export function approach(bus: Pick<Bus, 'track' | 'arc'>, me: Here): { state: Approach; d: number } {
+	const { list, min } = nearPasses(bus.track, me);
+	if (!list.length) return { state: 'away', d: Infinity };
+	const ahead = list.filter((p) => p.arc >= bus.arc - 15);
+	if (ahead.length) return { state: 'towards', d: Math.min(...ahead.map((p) => p.d)) };
+	return { state: 'away', d: min };
+}
+
+// ---------- Routes near you ----------
+
+export interface Nearby { id: string; name: string; d: number; stop: string }
+
+/** Straight-line metres between two points (fine for a few kilometres). */
+export function metres(a: Here, b: Here) {
+	return dist(a.lat, a.lon, b.lat, b.lon, Math.cos((a.lat * Math.PI) / 180));
+}
+
+/** TfL's stops-near-a-point reply, turned into one entry per route with the nearest stop that serves it. */
+export function shapeNearby(raw: any, me: Here): Nearby[] {
+	const best = new Map<string, Nearby>();
+	for (const sp of Array.isArray(raw?.stopPoints) ? raw.stopPoints : []) {
+		if (typeof sp?.lat !== 'number' || typeof sp.lon !== 'number') continue;
+		const d = metres(me, { lat: sp.lat, lon: sp.lon });
+		for (const l of Array.isArray(sp.lines) ? sp.lines : []) {
+			if (typeof l?.id !== 'string') continue;
+			const have = best.get(l.id);
+			if (!have || d < have.d) best.set(l.id, { id: l.id, name: String(l.name ?? l.id), d, stop: String(sp.commonName ?? '').replace(/\s+/g, ' ').trim() });
+		}
+	}
+	return [...best.values()].sort((a, b) => a.d - b.d || a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
+
+/** "40 m", "350 m", "1.2 km". */
+export function far(d: number) {
+	if (!isFinite(d)) return '';
+	if (d < 1000) return `${Math.max(10, Math.round(d / 10) * 10)} m`;
+	return `${(d / 1000).toFixed(1)} km`;
 }
 
 export function minutes(seconds: number) {

@@ -30,8 +30,23 @@ import '../../styles/bus.css';
 				/>
 				<ul id="bus-list" role="listbox" hidden></ul>
 			</div>
-			<p class="bus-status" id="bus-status" role="status">Pick a route to see its buses.</p>
-			<div class="bus-chips" id="bus-chips" aria-label="Popular routes"></div>
+			<div class="bus-row">
+				<p class="bus-status" id="bus-status" role="status">Pick a route to see its buses.</p>
+				<div class="bus-loc">
+					<button type="button" class="bus-locate" id="bus-locate">
+						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+							<circle cx="12" cy="12" r="4" fill="currentColor" />
+							<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
+							<path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+						</svg>
+						<span id="bus-locate-text">Use my location</span>
+					</button>
+					<button type="button" class="bus-locate-off" id="bus-locate-off" aria-label="Stop using my location" title="Stop using my location" hidden>×</button>
+				</div>
+			</div>
+			<p class="bus-legend" id="bus-legend" role="status" hidden></p>
+			<p class="bus-chips-label" id="bus-chips-label" hidden></p>
+			<div class="bus-chips" id="bus-chips" aria-label="Suggested routes"></div>
 			<details class="bus-routes" id="bus-routes" hidden>
 				<summary>All routes <span id="bus-routes-n"></span></summary>
 				<div class="bus-routes-body" id="bus-routes-body"></div>
@@ -39,8 +54,16 @@ import '../../styles/bus.css';
 			<details class="bus-about">
 				<summary>About this map</summary>
 				<p>
-					<span class="dot bus-dot" aria-hidden="true"></span> a bus, with an arrow for the way it is heading.
-					<span class="dot stop-dot" aria-hidden="true"></span> a stop; tap one to see what is due.
+					<span class="dot key towards" aria-hidden="true"></span> a bus heading towards you,
+					<span class="dot key away" aria-hidden="true"></span> a bus that has gone past you or is heading away
+					(these colours show once you tap Use my location).
+					<span class="dot key unk" aria-hidden="true"></span> a bus when your location is off. The arrow on a bus
+					is the way it is heading. <span class="dot stop-dot" aria-hidden="true"></span> a stop; tap one to see
+					what is due.
+				</p>
+				<p>
+					Your location stays in your browser. To suggest routes near you, a position rounded to about 100 m is
+					sent to TfL. Nothing is stored.
 				</p>
 				<p>
 					TfL shares when each bus is due at its next stops, not GPS. The positions here are worked out from
