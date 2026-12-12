@@ -152,3 +152,7 @@
 @media (prefers-reduced-motion: reduce) {
 	.leaflet-marker-pane .bus-pin { transition: none; }
 }
+
+/* /mainbus: real GPS has no heading for some buses */
+.bus-pin.nodir i { display: none; }
+.bus-chips button[aria-pressed='true'] { background: var(--toward); color: var(--navy-d); }

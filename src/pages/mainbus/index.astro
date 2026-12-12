@@ -1,0 +1,55 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/bus.css';
+---
+
+<Base
+	title="Buses across England"
+	description="A live map of buses across England, from the Bus Open Data Service. Pick a route to follow it."
+	footer={false}
+>
+	<section class="bus" aria-label="Live map of buses across England">
+		<div id="map" role="application" aria-label="Map of buses"></div>
+
+		<div class="bus-ui">
+			<div class="bus-search">
+				<label class="sr-only" for="bus-q">Route to show</label>
+				<input id="bus-q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="search" enterkeyhint="go" placeholder="Route number, or leave empty for all" />
+			</div>
+			<div class="bus-row">
+				<p class="bus-status" id="bus-status" role="status">Loading buses…</p>
+				<div class="bus-loc">
+					<button type="button" class="bus-locate" id="bus-locate">
+						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+							<circle cx="12" cy="12" r="4" fill="currentColor" />
+							<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
+							<path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+						</svg>
+						<span id="bus-locate-text">Use my location</span>
+					</button>
+				</div>
+			</div>
+			<p class="bus-chips-label" id="bus-chips-label" hidden>Routes on the map</p>
+			<div class="bus-chips" id="bus-chips" aria-label="Routes on the map"></div>
+			<details class="bus-about">
+				<summary>About this map</summary>
+				<p>
+					Real GPS positions sent by the bus companies to the Department for Transport's Bus Open Data Service,
+					for buses anywhere in England. Pick a route number to show only that route, or leave the box empty to
+					see every bus. The arrow is the way a bus is heading. Buses that have not reported for a few minutes
+					fade. Updates every 15 seconds.
+				</p>
+				<p>Your location stays in your browser. Only the area on screen is sent, to ask which buses are there. Nothing is stored.</p>
+				<p class="fine">
+					Bus data: Department for Transport, Bus Open Data Service, under the Open Government Licence. Map: ©
+					OpenStreetMap contributors. This is a personal project, not an official service.
+				</p>
+			</details>
+		</div>
+		<noscript><p class="bus-noscript">The bus map needs JavaScript.</p></noscript>
+	</section>
+</Base>
+
+<script>
+	import '../../scripts/mainbus';
+</script>

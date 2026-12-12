@@ -1,0 +1,311 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+
+<Base title="UK train times" description="Live National Rail departures from any station in Great Britain: times, platforms, delays and stops.">
+	<div class="rail">
+		<header class="rail-head">
+			<h1>Live train times</h1>
+			<p>Departures from any National Rail station.</p>
+		</header>
+
+		<div class="rail-search">
+			<label class="sr-only" for="rail-q">Station</label>
+			<input id="rail-q" type="text" role="combobox" aria-expanded="false" aria-controls="rail-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="Station name or code, like Brighton or BTN" />
+			<ul id="rail-list" role="listbox" hidden></ul>
+		</div>
+		<div class="rail-actions">
+			<button type="button" id="rail-near">Stations near me</button>
+		</div>
+		<div class="rail-chips" id="rail-chips" aria-label="Stations"></div>
+
+		<section id="rail-board" aria-live="polite" hidden>
+			<div class="rail-board-head">
+				<h2 id="rail-name"></h2>
+				<p id="rail-status" role="status"></p>
+			</div>
+			<div id="rail-notes"></div>
+			<ol id="rail-trains"></ol>
+		</section>
+		<p class="rail-msg" id="rail-msg" role="status"></p>
+
+		<p class="rail-fine">
+			Train times: National Rail Enquiries (Darwin) via the Rail Data Marketplace. Station list:
+			<a href="https://github.com/davwheat/uk-railway-stations" rel="noopener">uk-railway-stations</a> by David Wheatley, from
+			<a href="https://github.com/trainline-eu/stations" rel="noopener">Trainline EU</a> and its sources, under the Open Database
+			Licence. Your location stays in your browser. This is a personal project, not an official service.
+		</p>
+	</div>
+</Base>
+
+<script>
+	type Station = [crs: string, name: string, lat: number, lon: number];
+	const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+	const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+	const POPULAR = ['VIC', 'LBG', 'ECR', 'CLJ', 'BTN', 'GTW', 'KGX', 'WAT', 'EUS', 'PAD', 'LST', 'STP', 'MAN', 'BHM', 'LDS', 'EDB', 'GLC'];
+	const CHIPS = POPULAR.slice(0, 8);
+
+	let stations: Station[] = [];
+	let current = '';
+	let timer = 0;
+	let got = 0;
+	let open = new Set<string>();
+	const q = $<HTMLInputElement>('rail-q');
+	const list = $('rail-list');
+	const msg = (t: string) => ($('rail-msg').textContent = t);
+	const byCrs = (crs: string) => stations.find((s) => s[0] === crs);
+
+	const recent = (): string[] => {
+		try {
+			return JSON.parse(localStorage.getItem('rail-recent') || '[]');
+		} catch {
+			return [];
+		}
+	};
+	const remember = (crs: string) => {
+		try {
+			localStorage.setItem('rail-recent', JSON.stringify([crs, ...recent().filter((c) => c !== crs)].slice(0, 6)));
+		} catch {}
+	};
+
+	function chips(items: { crs: string; sub?: string }[], label: string) {
+		const box = $('rail-chips');
+		box.replaceChildren();
+		if (!items.length) return;
+		const p = document.createElement('p');
+		p.className = 'rail-chips-label';
+		p.textContent = label;
+		box.append(p);
+		for (const it of items) {
+			const s = byCrs(it.crs);
+			if (!s) continue;
+			const b = document.createElement('button');
+			b.type = 'button';
+			b.innerHTML = `${esc(s[1])}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}`;
+			b.addEventListener('click', () => choose(s[0]));
+			box.append(b);
+		}
+	}
+	const defaultChips = () => (recent().length ? chips(recent().map((crs) => ({ crs })), 'Recent') : chips(CHIPS.map((crs) => ({ crs })), 'Popular stations'));
+
+	// ---------- Search ----------
+	let shown: Station[] = [];
+	let active = -1;
+	function openList() {
+		const t = q.value.trim().toLowerCase();
+		if (!t) return closeList();
+		const code = stations.filter((s) => s[0].toLowerCase() === t);
+		const starts = stations.filter((s) => !code.includes(s) && s[1].toLowerCase().startsWith(t)).sort((a, b) => Number(POPULAR.includes(b[0])) - Number(POPULAR.includes(a[0])));
+		const has = stations.filter((s) => !code.includes(s) && !starts.includes(s) && s[1].toLowerCase().includes(t));
+		shown = [...code, ...starts, ...has].slice(0, 8);
+		list.replaceChildren(
+			...shown.map((s, i) => {
+				const li = document.createElement('li');
+				li.id = `rail-opt-${i}`;
+				li.setAttribute('role', 'option');
+				li.innerHTML = `<b>${esc(s[1])}</b><span>${s[0]}</span>`;
+				li.addEventListener('mousedown', (e) => (e.preventDefault(), choose(s[0])));
+				return li;
+			}),
+		);
+		list.hidden = !shown.length;
+		q.setAttribute('aria-expanded', String(!!shown.length));
+		active = shown.length ? 0 : -1;
+		paint();
+	}
+	function closeList() {
+		list.hidden = true;
+		q.setAttribute('aria-expanded', 'false');
+		active = -1;
+	}
+	function paint() {
+		[...list.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+		if (active >= 0) q.setAttribute('aria-activedescendant', `rail-opt-${active}`);
+	}
+	q.addEventListener('input', openList);
+	q.addEventListener('blur', () => setTimeout(closeList, 100));
+	q.addEventListener('keydown', (e) => {
+		if (e.key === 'ArrowDown' && shown.length) (e.preventDefault(), (active = (active + 1) % shown.length), paint());
+		else if (e.key === 'ArrowUp' && shown.length) (e.preventDefault(), (active = (active - 1 + shown.length) % shown.length), paint());
+		else if (e.key === 'Enter' && active >= 0) (e.preventDefault(), choose(shown[active][0]));
+		else if (e.key === 'Escape') closeList();
+	});
+
+	// ---------- Board ----------
+	const status = (t: { std: string; etd: string; cancelled: boolean }) => {
+		if (t.cancelled || /cancel/i.test(t.etd)) return { text: 'Cancelled', cls: 'bad' };
+		if (!t.etd || /on time/i.test(t.etd)) return { text: 'On time', cls: 'ok' };
+		if (/delayed/i.test(t.etd)) return { text: 'Delayed', cls: 'bad' };
+		return { text: `Exp ${t.etd}`, cls: 'late' };
+	};
+
+	function draw(b: any) {
+		$('rail-board').hidden = false;
+		$('rail-name').textContent = b.name || byCrs(current)?.[1] || current;
+		$('rail-notes').innerHTML = (b.notes ?? []).slice(0, 2).map((n: string) => `<p class="rail-note">${esc(n)}</p>`).join('');
+		const trains = b.trains ?? [];
+		if (!trains.length) {
+			$('rail-trains').innerHTML = `<li class="rail-none">${b.busOnly ? 'Only replacement buses are running from here right now.' : 'No trains in the next two hours.'}</li>`;
+			return;
+		}
+		$('rail-trains').innerHTML = trains
+			.map((t: any) => {
+				const st = status(t);
+				const key = t.id || `${t.std}-${t.to}`;
+				const stops = t.stops?.length
+					? `<ol class="rail-stops">${t.stops.map((c: any) => `<li><span>${esc(c.st)}</span>${esc(c.name)}${c.et && !/on time/i.test(c.et) ? ` <em>${esc(c.et)}</em>` : ''}</li>`).join('')}</ol>`
+					: '';
+				return `<li class="rail-train${t.cancelled ? ' cancelled' : ''}">
+					<button type="button" data-key="${esc(key)}" aria-expanded="${open.has(key)}">
+						<span class="rail-time">${esc(t.std)}</span>
+						<span class="rail-to"><b>${esc(t.to)}</b><small>${esc(t.operator)}${t.length ? ` · ${t.length} coaches` : ''}</small></span>
+						<span class="rail-plat">${t.platform ? `Plat <b>${esc(t.platform)}</b>` : ''}</span>
+						<span class="rail-st ${st.cls}">${esc(st.text)}</span>
+					</button>
+					<div class="rail-more"${open.has(key) ? '' : ' hidden'}>${t.reason ? `<p class="rail-reason">${esc(t.reason)}</p>` : ''}${stops || '<p>No stop list for this train.</p>'}</div>
+				</li>`;
+			})
+			.join('');
+	}
+	$('rail-trains').addEventListener('click', (e) => {
+		const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-key]');
+		if (!b) return;
+		const key = b.dataset.key!;
+		const on = !open.has(key);
+		on ? open.add(key) : open.delete(key);
+		b.setAttribute('aria-expanded', String(on));
+		(b.nextElementSibling as HTMLElement).hidden = !on;
+	});
+
+	function tick() {
+		if (!got) return;
+		const ago = Math.round((Date.now() - got) / 1000);
+		$('rail-status').textContent = `Updated ${ago < 5 ? 'just now' : ago < 60 ? `${ago}s ago` : `${Math.round(ago / 60)} min ago`}`;
+	}
+
+	async function load(crs: string) {
+		try {
+			const res = await fetch(`/api/rail/${crs}`);
+			const data: any = await res.json().catch(() => ({}));
+			if (crs !== current) return;
+			if (!res.ok) throw new Error(data.error || 'Could not load train times.');
+			got = Date.now();
+			msg('');
+			draw(data);
+			tick();
+		} catch (e: any) {
+			if (crs !== current) return;
+			msg(e?.message || 'Could not load train times.');
+		}
+	}
+
+	function choose(crs: string) {
+		const s = byCrs(crs);
+		if (!s) return msg('That station was not found.');
+		closeList();
+		q.value = s[1];
+		q.blur();
+		current = crs;
+		open = new Set();
+		got = 0;
+		remember(crs);
+		history.replaceState(null, '', `#${crs}`);
+		$('rail-name').textContent = s[1];
+		$('rail-status').textContent = 'Loading…';
+		$('rail-trains').innerHTML = '';
+		$('rail-notes').innerHTML = '';
+		$('rail-board').hidden = false;
+		clearInterval(timer);
+		load(crs);
+		timer = window.setInterval(() => !document.hidden && load(crs), 30000);
+	}
+	setInterval(tick, 5000);
+	document.addEventListener('visibilitychange', () => !document.hidden && current && load(current));
+
+	// ---------- Near me ----------
+	$('rail-near').addEventListener('click', () => {
+		if (!('geolocation' in navigator)) return msg('This browser cannot share your location.');
+		$('rail-near').textContent = 'Finding you…';
+		navigator.geolocation.getCurrentPosition(
+			(pos) => {
+				const { latitude: la, longitude: lo } = pos.coords;
+				const k = Math.cos((la * Math.PI) / 180);
+				const near = stations
+					.map((s) => ({ s, d: Math.hypot((s[2] - la) * 111.32, (s[3] - lo) * 111.32 * k) }))
+					.sort((a, b) => a.d - b.d)
+					.slice(0, 6);
+				$('rail-near').textContent = 'Stations near me';
+				chips(near.map(({ s, d }) => ({ crs: s[0], sub: d < 1 ? `${Math.round(d * 1000)} m` : `${d.toFixed(1)} km` })), 'Nearest stations');
+				if (!current && near[0]) choose(near[0].s[0]);
+			},
+			(e) => {
+				$('rail-near').textContent = 'Stations near me';
+				msg(e.code === 1 ? 'Location is blocked for this site. Allow it in your browser settings.' : 'Could not find you just now. Try again.');
+			},
+			{ enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 },
+		);
+	});
+
+	// ---------- Start ----------
+	(async () => {
+		try {
+			stations = await (await fetch('/data/rail-stations.json')).json();
+		} catch {
+			return msg('Could not load the station list. Refresh to try again.');
+		}
+		defaultChips();
+		const crs = location.hash.slice(1).toUpperCase();
+		if (/^[A-Z]{3}$/.test(crs)) choose(crs);
+	})();
+</script>
+
+<style is:global>
+	.rail .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+	.rail { width: min(100% - 2 * var(--gutter), 44rem); margin: 0 auto; padding: 2rem 0 3rem; }
+	.rail .rail-head h1 { font-family: var(--display); font-size: clamp(2rem, 7vw, 2.8rem); letter-spacing: -0.03em; margin: 0; }
+	.rail .rail-head p { color: var(--mute); margin: 0.25rem 0 1.25rem; }
+	.rail .rail-search { position: relative; }
+	.rail #rail-q { width: 100%; padding: 0.85rem 1rem; border-radius: 0.8rem; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 600 1.05rem var(--text); }
+	.rail #rail-q:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.rail #rail-list { position: absolute; z-index: 5; left: 0; right: 0; margin: 0.3rem 0 0; padding: 0.3rem; list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: 0.8rem; box-shadow: 0 12px 30px rgb(0 0 0 / 0.5); }
+	.rail #rail-list li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.6rem 0.75rem; border-radius: 0.5rem; cursor: pointer; }
+	.rail #rail-list li span { color: var(--mute); font-weight: 700; }
+	.rail #rail-list li[aria-selected='true'], .rail #rail-list li:hover { background: var(--line); }
+	.rail .rail-actions { margin: 0.75rem 0; }
+	.rail .rail-actions button, .rail .rail-chips button { font: 700 0.95rem var(--text); color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 0.5rem 0.95rem; cursor: pointer; }
+	.rail .rail-actions button:hover, .rail .rail-chips button:hover { border-color: var(--accent); }
+	.rail .rail-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; align-items: center; }
+	.rail .rail-chips-label { width: 100%; margin: 0.25rem 0 0; font-size: 0.8rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
+	.rail .rail-chips small { margin-left: 0.4rem; color: var(--mute); font-weight: 600; }
+	.rail #rail-board { margin-top: 1.75rem; }
+	.rail .rail-board-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.5rem; border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; }
+	.rail .rail-board-head h2 { font-family: var(--display); margin: 0; font-size: 1.6rem; }
+	.rail #rail-status { margin: 0; color: var(--mute); font-size: 0.9rem; }
+	.rail .rail-note { margin: 0.75rem 0 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--stripe-2); background: var(--paper); font-size: 0.95rem; }
+	.rail #rail-trains { list-style: none; margin: 0; padding: 0; }
+	.rail .rail-train { border-bottom: 1px solid var(--line); }
+	.rail .rail-train > button { width: 100%; display: grid; grid-template-columns: 3.6rem 1fr auto; grid-template-areas: 'time to st' 'time to plat'; gap: 0.1rem 0.75rem; align-items: center; padding: 0.8rem 0.2rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+	.rail .rail-time { grid-area: time; font: 800 1.15rem var(--display); font-variant-numeric: tabular-nums; }
+	.rail .rail-to { grid-area: to; min-width: 0; }
+	.rail .rail-to b { display: block; font-size: 1.05rem; }
+	.rail .rail-to small { color: var(--mute); }
+	.rail .rail-plat { grid-area: plat; justify-self: end; color: var(--mute); font-size: 0.9rem; }
+	.rail .rail-plat b { color: var(--ink); }
+	.rail .rail-st { grid-area: st; justify-self: end; font-weight: 800; font-size: 0.9rem; }
+	.rail .rail-st.ok { color: #3bb273; }
+	.rail .rail-st.late { color: var(--stripe-2); }
+	.rail .rail-st.bad { color: #ff5a5f; }
+	.rail .rail-train.cancelled .rail-time, .rail .rail-train.cancelled .rail-to b { text-decoration: line-through; opacity: 0.7; }
+	.rail .rail-more { padding: 0 0.2rem 0.9rem 4.35rem; color: var(--mute); font-size: 0.95rem; }
+	.rail .rail-more[hidden] { display: none; }
+	.rail .rail-reason { color: var(--stripe-2); margin: 0 0 0.5rem; }
+	.rail .rail-stops { list-style: none; margin: 0; padding: 0; columns: 2 12rem; }
+	.rail .rail-stops li { break-inside: avoid; padding: 0.15rem 0; }
+	.rail .rail-stops span { display: inline-block; width: 3.2rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+	.rail .rail-stops em { color: var(--stripe-2); font-style: normal; }
+	.rail .rail-none { padding: 1rem 0; color: var(--mute); }
+	.rail .rail-msg { color: var(--stripe-2); }
+	.rail .rail-msg:empty { display: none; }
+	.rail .rail-fine { margin-top: 2.5rem; font-size: 0.8rem; color: var(--mute); }
+	.rail .rail-fine a { color: var(--mute); }
+</style>
