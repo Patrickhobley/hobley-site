@@ -14,6 +14,7 @@ const sectionDefs = [
 	{ key: 'work', title: 'Work' },
 	{ key: 'support', title: 'Support' },
 	{ key: 'contact', title: 'Get in touch' },
+	{ key: 'hacks', title: 'Cool hacks' },
 ];
 let n = 0;
 const sections = sectionDefs
@@ -49,7 +50,7 @@ const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?ho
 
 		{
 			sections.length > 0 ? (
-				sections.map((section) => (
+				sections.filter((section) => section.key !== 'hacks').map((section) => (
 					<section class="group" aria-labelledby={`g-${section.key}`}>
 						<h2 class="group-title" id={`g-${section.key}`} style={`--i:${section.items[0].i}`}>
 							{section.title}
@@ -107,6 +108,36 @@ const href = (url: string) => (isHome(url) ? url.replace(/^https?:\/\/(www\.)?ho
 				</section>
 			)
 		}
+
+		{/* Cool hacks sits under the social icons, at the very bottom. */}
+		{sections.filter((section) => section.key === 'hacks').map((section) => (
+					<section class="group" aria-labelledby={`g-${section.key}`}>
+						<h2 class="group-title" id={`g-${section.key}`} style={`--i:${section.items[0].i}`}>
+							{section.title}
+						</h2>
+						<ul class="link-list">
+							{section.items.map(({ link, i }) => (
+								<li style={`--i:${i};--sw:${palette[i % palette.length]}`}>
+									<a
+										class:list={['link-button', { featured: link.data.featured }]}
+										data-no={String(i + 1).padStart(2, '0')}
+										href={href(link.data.url)}
+										target={isEmail(link.data.url) || isHome(link.data.url) ? undefined : '_blank'}
+										rel={
+											isEmail(link.data.url) || isHome(link.data.url)
+												? undefined
+												: link.data.sponsored
+													? 'noopener noreferrer sponsored'
+													: 'noopener noreferrer'
+										}
+									>
+										{link.data.title}
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
+		))}
 	</div>
 </Base>
 

@@ -55,6 +55,7 @@ collections:
           - { label: Work, value: work }
           - { label: Support, value: support }
           - { label: Get in touch, value: contact }
+          - { label: Cool hacks, value: hacks }
         hint: Which heading the button sits under on the home page.
       - label: Highlight this button
         name: featured
