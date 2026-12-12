@@ -1,12 +1,14 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { MAX_MESSAGE, MAX_NAME, donationEnv, paypalReady } from '../../lib/donations';
+import { MAX_MESSAGE, MAX_NAME, donationEnv, paypalReady, stripeReady } from '../../lib/donations';
 
 export const prerender = false;
 
 const env = donationEnv(Astro.locals);
-const ready = paypalReady(env);
-const clientId = ready ? env.PAYPAL_CLIENT_ID : '';
+// Stripe is used when its keys are set, otherwise PayPal; with neither, only the PayPal.me button shows.
+const method = stripeReady(env) ? 'stripe' : paypalReady(env) ? 'paypal' : '';
+const ready = method !== '';
+const clientId = method === 'paypal' ? env.PAYPAL_CLIENT_ID : '';
 const presets = [3, 5, 10, 20];
 ---
 
@@ -20,7 +22,7 @@ const presets = [3, 5, 10, 20];
 
 		{
 			ready ? (
-				<form class="donate-card" id="donate-form" data-client-id={clientId} novalidate>
+				<form class="donate-card" id="donate-form" data-method={method} data-client-id={clientId} novalidate>
 					<fieldset class="amounts">
 						<legend>Amount</legend>
 						<div class="amount-row">
@@ -55,9 +57,13 @@ const presets = [3, 5, 10, 20];
 
 					<p class="note">Your name, amount and message may be shown and read out live on stream. Links are removed.</p>
 
-					<div id="paypal-buttons" class="paypal-slot" aria-live="polite">
-						<p class="loading">Loading PayPal…</p>
-					</div>
+					{method === 'stripe' ? (
+						<button type="submit" class="pay-btn" id="pay">Donate</button>
+					) : (
+						<div id="paypal-buttons" class="paypal-slot" aria-live="polite">
+							<p class="loading">Loading PayPal…</p>
+						</div>
+					)}
 					<p class="status" id="status" role="status"></p>
 				</form>
 			) : (
@@ -118,6 +124,8 @@ const presets = [3, 5, 10, 20];
 		text-decoration: none;
 	}
 	.pay-btn:hover { background: var(--ink); color: var(--paper); }
+	button.pay-btn { width: 100%; border: 0; font: inherit; font-weight: 800; font-size: 1.1rem; cursor: pointer; }
+	button.pay-btn:disabled { opacity: 0.6; cursor: default; }
 	.donate-plain { max-width: 20rem; margin: 0 auto; }
 	.donate-card {
 		background: var(--paper);
@@ -273,6 +281,13 @@ const presets = [3, 5, 10, 20];
 		message.addEventListener('input', () => (count.textContent = String(message.value.length)));
 		form.addEventListener('submit', (e) => e.preventDefault());
 
+		const done = new URLSearchParams(location.search);
+		if (done.has('thanks')) {
+			form.hidden = true;
+			document.getElementById('thanks')!.hidden = false;
+		}
+		if (done.has('cancelled')) statusEl.textContent = 'Payment cancelled. No money was taken.';
+
 		const amount = () => {
 			const pick = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement)?.value;
 			const n = Number(pick === 'other' ? otherInput.value : pick);
@@ -285,6 +300,22 @@ const presets = [3, 5, 10, 20];
 			return { ok: res.ok, status: res.status, ...out };
 		};
 
+		if (form.dataset.method === 'stripe') {
+			const pay = document.getElementById('pay') as HTMLButtonElement;
+			form.addEventListener('submit', async () => {
+				say('');
+				if (!amount()) return say('Enter an amount between £1 and £1,000.');
+				pay.disabled = true;
+				say('Opening secure checkout…');
+				const fd = new FormData(form);
+				const out = await post('/api/donate/stripe', { amount: amount(), name: fd.get('name'), message: fd.get('message') }).catch(() => ({ ok: false }) as any);
+				if (out.ok && out.url) return void (location.href = out.url);
+				pay.disabled = false;
+				say(out.error || 'Something went wrong. Please try again.');
+			});
+		}
+
+		if (form.dataset.method === 'paypal') {
 		const sdk = document.createElement('script');
 		sdk.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(form.dataset.clientId || '')}&currency=GBP&intent=capture&components=buttons&disable-funding=paylater,credit`;
 		sdk.onerror = () => (slot.innerHTML = '<p class="loading">PayPal could not load. Turn off any ad blocker and refresh.</p>');
@@ -332,5 +363,6 @@ const presets = [3, 5, 10, 20];
 				.render('#paypal-buttons');
 		};
 		document.head.appendChild(sdk);
+		}
 	}
 </script>

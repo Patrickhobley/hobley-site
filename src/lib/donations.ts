@@ -5,6 +5,12 @@
 //   PAYPAL_SECRET     - from the same app
 //   ALERT_KEY         - any long random password; it goes on the end of the OBS overlay link
 //   PAYPAL_ENV        - optional: "sandbox" to test with fake money (leave unset for live)
+//
+// Stripe (used instead of PayPal when set; Stripe pays out to your bank account):
+//   STRIPE_SECRET_KEY     - Stripe dashboard > Developers > API keys > Secret key (sk_live_...)
+//   STRIPE_WEBHOOK_SECRET - Stripe dashboard > Developers > Webhooks > your hobley.me endpoint > Signing secret (whsec_...)
+//   Webhook URL: https://hobley.me/api/donate/stripe-webhook
+//   Events: checkout.session.completed, checkout.session.async_payment_succeeded
 
 export const CURRENCY = "GBP";
 export const MIN_AMOUNT = 1;
@@ -19,11 +25,14 @@ export interface DonationEnv {
 	PAYPAL_SECRET?: string;
 	PAYPAL_ENV?: string;
 	ALERT_KEY?: string;
+	STRIPE_SECRET_KEY?: string;
+	STRIPE_WEBHOOK_SECRET?: string;
 }
 
 export const donationEnv = (locals: any) => locals.runtime.env as DonationEnv;
 
 export const paypalReady = (env: DonationEnv) => !!(env.PAYPAL_CLIENT_ID && env.PAYPAL_SECRET);
+export const stripeReady = (env: DonationEnv) => !!(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 
 const apiBase = (env: DonationEnv) =>
 	env.PAYPAL_ENV === "sandbox" ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
@@ -173,4 +182,47 @@ export function spokenLine(d: { name: string; amount: string; currency: string; 
 	}
 	const msg = d.message ? ` ${/[.!?]$/.test(d.message) ? d.message : `${d.message}.`}` : "";
 	return `${d.name} donated ${sum}.${msg}`;
+}
+
+// --- Stripe --------------------------------------------------------------------------------
+
+/** Makes a Stripe Checkout page for one donation. Returns its id and the link to send the donor to. */
+export async function createStripeSession(env: DonationEnv, amount: string, origin: string) {
+	const form = new URLSearchParams({
+		mode: "payment",
+		submit_type: "donate",
+		"line_items[0][quantity]": "1",
+		"line_items[0][price_data][currency]": CURRENCY.toLowerCase(),
+		"line_items[0][price_data][unit_amount]": String(Math.round(Number(amount) * 100)),
+		"line_items[0][price_data][product_data][name]": "Donation to Patrick Hobley",
+		success_url: `${origin}/donate?thanks=1`,
+		cancel_url: `${origin}/donate?cancelled=1`,
+	});
+	const res = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+		method: "POST",
+		headers: { authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "content-type": "application/x-www-form-urlencoded" },
+		body: form,
+	});
+	const data: any = await res.json().catch(() => ({}));
+	if (!res.ok || !data.id || !data.url) throw new Error(`Stripe checkout failed (${res.status}) ${data?.error?.message ?? ""}`);
+	return { id: data.id as string, url: data.url as string };
+}
+
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** Checks that a webhook really came from Stripe (Stripe-Signature header, signed within 5 minutes). */
+export async function stripeSignatureOk(env: DonationEnv, header: string | null, body: string) {
+	if (!header || !env.STRIPE_WEBHOOK_SECRET) return false;
+	const parts = header.split(",").map((p) => p.split("="));
+	const t = parts.find(([k]) => k === "t")?.[1];
+	const sigs = parts.filter(([k]) => k === "v1").map(([, v]) => v);
+	if (!t || !sigs.length || Math.abs(Date.now() / 1000 - Number(t)) > 300) return false;
+	const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+	const want = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)));
+	return sigs.some((sig) => {
+		if (sig.length !== want.length) return false;
+		let diff = 0;
+		for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ sig.charCodeAt(i);
+		return diff === 0;
+	});
 }
