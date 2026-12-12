@@ -41,7 +41,8 @@
 .leaflet-marker-pane .bus-pin { transition: transform 1s linear; }
 .leaflet-zoom-anim .leaflet-marker-pane .bus-pin { transition: transform 0.25s cubic-bezier(0, 0, 0.25, 1); }
 
-/* Leaflet, dressed for the dark site */
+/* Leaflet, dressed for the dark site. The map tiles are light, so flip them to a muted dark grey. */
+.leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.85) saturate(0.55); }
 .leaflet-container { background: #0e0e11; font-family: var(--text); }
 .leaflet-bar a, .leaflet-bar a:hover { background: var(--paper); color: var(--ink); border-bottom-color: var(--line); }
 .leaflet-bar a:hover { background: #26262d; }

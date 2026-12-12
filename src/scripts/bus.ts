@@ -29,11 +29,12 @@ async function tfl(path: string, signal?: AbortSignal): Promise<any> {
 const map = L.map('map', { zoomControl: false, preferCanvas: true, minZoom: 9 }).setView([51.5074, -0.1278], 11);
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 map.attributionControl.setPrefix(false);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-	subdomains: 'abcd',
+// OpenStreetMap's own tiles, darkened in CSS (see .leaflet-tile-pane in bus.css). Light use on a personal site is fine
+// under the OSM tile policy as long as the credit stays visible.
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 	maxZoom: 19,
 	attribution:
-		'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a> · Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a>',
+		'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · Powered by <a href="https://tfl.gov.uk/info-for/open-data-users/">TfL Open Data</a>',
 }).addTo(map);
 const roadLayer = L.layerGroup().addTo(map);
 const stopLayer = L.layerGroup().addTo(map);
