@@ -235,7 +235,7 @@ function pointAt(t: Track, arc: number) {
 // ---------- Where is each bus? ----------
 
 /** `elapsed` is how many seconds have passed since TfL made these predictions. */
-export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pred[], elapsed: number): Bus[] {
+export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pred[], elapsed: number, defaultSpeed = DEFAULT_SPEED): Bus[] {
 	const byVehicle = new Map<string, Pred[]>();
 	for (const p of preds) (byVehicle.get(p.v) ?? byVehicle.set(p.v, []).get(p.v)!).push(p);
 
@@ -285,11 +285,11 @@ export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pr
 			} else {
 				const prevArc = track.at[cur.k - 1];
 				const nextArc = track.at[cur.k];
-				let speed = DEFAULT_SPEED;
+				let speed = defaultSpeed;
 				const after = matched[upcoming + 1];
 				if (after && after.k > cur.k && after.n > cur.n) {
 					const sp = (track.at[after.k] - nextArc) / (after.n - cur.n);
-					if (sp > 0.5 && sp < 25) speed = sp;
+					if (sp > 0.5 && sp < 45) speed = sp;
 				}
 				const wanted = nextArc - cur.n * speed;
 				arc = Math.max(prevArc, wanted);
