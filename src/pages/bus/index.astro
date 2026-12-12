@@ -1,0 +1,59 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/bus.css';
+---
+
+<Base
+	title="London buses"
+	description="A live map of London buses and river buses. Pick a route to see where its buses are right now."
+	footer={false}
+>
+	<section class="bus" aria-label="Live London bus map">
+		<div id="map" role="application" aria-label="Map of London buses"></div>
+
+		<div class="bus-ui">
+			<div class="bus-search">
+				<label class="sr-only" for="bus-q">Bus route</label>
+				<input
+					id="bus-q"
+					type="text"
+					role="combobox"
+					aria-expanded="false"
+					aria-controls="bus-list"
+					aria-autocomplete="list"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					inputmode="search"
+					enterkeyhint="go"
+					placeholder="Type a route number, like 38"
+				/>
+				<ul id="bus-list" role="listbox" hidden></ul>
+			</div>
+			<p class="bus-status" id="bus-status" role="status">Pick a route to see its buses.</p>
+			<div class="bus-chips" id="bus-chips" aria-label="Popular routes"></div>
+			<details class="bus-about">
+				<summary>About this map</summary>
+				<p>
+					<span class="dot bus-dot" aria-hidden="true"></span> a bus, with an arrow for the way it is heading.
+					<span class="dot stop-dot" aria-hidden="true"></span> a stop; tap one to see what is due.
+				</p>
+				<p>
+					TfL shares when each bus is due at its next stops, not GPS. The positions here are worked out from
+					those times, so they can be out by a stop or two. Buses fade when they look to be standing at a
+					terminus. Updates every 15 seconds.
+				</p>
+				<p class="fine">
+					Powered by TfL Open Data. Contains OS data © Crown copyright and database rights 2016 and Geomni UK
+					Map data © and database rights [2019]. Map: © OpenStreetMap contributors © CARTO. This is a personal
+					project, not an official TfL service.
+				</p>
+			</details>
+		</div>
+		<noscript><p class="bus-noscript">The bus map needs JavaScript.</p></noscript>
+	</section>
+</Base>
+
+<script>
+	import '../../scripts/bus';
+</script>

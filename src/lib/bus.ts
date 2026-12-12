@@ -1,0 +1,314 @@
+// Helpers for the /bus page. No imports and no DOM, so the same code is easy to test in plain Node.
+//
+// TfL publishes where each bus is going to be (predicted arrival times at its next stops), not GPS
+// positions. So we work out where a bus must be: the next stop it will reach, how many seconds away
+// that is, and how fast it is moving between stops. The result is an estimate, and the page says so.
+
+export type Dir = 'outbound' | 'inbound';
+export interface Stop { id: string; name: string; lat: number; lon: number; letter: string }
+export interface DirData { paths: [number, number][][]; seqs: string[][] }
+export interface Route { id: string; name: string; stops: Record<string, Stop>; dirs: Record<Dir, DirData> }
+export interface Pred { v: string; t: string; d: Dir; s: string; n: number; to: string }
+export interface LineInfo { id: string; name: string; mode: string }
+export interface Track {
+	ids: string[];
+	pts: [number, number][];
+	cum: number[];
+	at: number[];
+	index: Map<string, number[]>;
+	/** true when the road line could not be matched and stops are joined with straight lines */
+	straight: boolean;
+}
+export interface Bus {
+	key: string;
+	v: string;
+	dir: Dir;
+	lat: number;
+	lon: number;
+	heading: number;
+	idle: boolean;
+	dest: string;
+	next: { id: string; name: string; eta: number } | null;
+}
+
+const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
+const M_LAT = 110540;
+const M_LON = 111320;
+const DEFAULT_SPEED = 4; // metres per second, about 9 mph, used when a bus has no later stop to compare with
+
+// ---------- Shaping what TfL sends ----------
+
+export function shapeLines(raw: any[]): LineInfo[] {
+	return (Array.isArray(raw) ? raw : [])
+		.filter((l) => l && typeof l.id === 'string' && typeof l.name === 'string')
+		.map((l) => ({ id: l.id as string, name: l.name as string, mode: String(l.modeName ?? 'bus') }))
+		.sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
+
+function parseLines(strings: unknown): [number, number][][] {
+	const out: [number, number][][] = [];
+	for (const s of Array.isArray(strings) ? strings : []) {
+		let data: any;
+		try {
+			data = typeof s === 'string' ? JSON.parse(s) : s;
+		} catch {
+			continue;
+		}
+		if (!Array.isArray(data) || !data.length) continue;
+		const lines = typeof data[0]?.[0] === 'number' ? [data] : data; // one line, or several
+		for (const line of lines) {
+			const pts: [number, number][] = [];
+			for (const p of line) {
+				if (!Array.isArray(p) || typeof p[0] !== 'number' || typeof p[1] !== 'number') continue;
+				const pt: [number, number] = [round5(p[1]), round5(p[0])]; // TfL sends [lon, lat]
+				const last = pts[pts.length - 1];
+				if (!last || last[0] !== pt[0] || last[1] !== pt[1]) pts.push(pt);
+			}
+			if (pts.length > 1) out.push(pts);
+		}
+	}
+	return out;
+}
+
+/** Joins TfL's two direction replies (either can be null, for example on a circular route). */
+export function shapeRoute(id: string, rawOut: any, rawIn: any): Route {
+	const stops: Record<string, Stop> = {};
+	const dirs = {} as Record<Dir, DirData>;
+	for (const [dir, raw] of [['outbound', rawOut], ['inbound', rawIn]] as [Dir, any][]) {
+		const seqs: string[][] = [];
+		for (const seq of raw?.stopPointSequences ?? []) {
+			const ids: string[] = [];
+			for (const sp of seq.stopPoint ?? []) {
+				if (typeof sp?.id !== 'string' || typeof sp.lat !== 'number' || typeof sp.lon !== 'number') continue;
+				stops[sp.id] ??= { id: sp.id, name: String(sp.name ?? ''), lat: round5(sp.lat), lon: round5(sp.lon), letter: String(sp.stopLetter ?? '') };
+				ids.push(sp.id);
+			}
+			if (ids.length > 1) seqs.push(ids);
+		}
+		dirs[dir] = { seqs, paths: parseLines(raw?.lineStrings) };
+	}
+	const name = String(rawOut?.lineName ?? rawIn?.lineName ?? id);
+	return { id, name, stops, dirs };
+}
+
+/** TfL's arrivals reply, boiled down. `at` is when TfL made the predictions (ms since 1970). */
+export function shapePreds(raw: any[]): { preds: Pred[]; at: number } {
+	const preds: Pred[] = [];
+	let at = 0;
+	for (const p of Array.isArray(raw) ? raw : []) {
+		if (!p?.vehicleId || typeof p.timeToStation !== 'number') continue;
+		const d = p.direction === 'inbound' || p.direction === 'outbound' ? (p.direction as Dir) : null;
+		if (!d) continue;
+		preds.push({ v: String(p.vehicleId), t: String(p.tripId ?? ''), d, s: String(p.naptanId), n: p.timeToStation, to: String(p.destinationName ?? '') });
+		const ts = Date.parse(p.timestamp);
+		if (ts > at) at = ts;
+	}
+	return { preds, at };
+}
+
+// ---------- Geometry ----------
+
+function dist(aLat: number, aLon: number, bLat: number, bLon: number, cos: number) {
+	return Math.hypot((bLon - aLon) * M_LON * cos, (bLat - aLat) * M_LAT);
+}
+
+function bearing(a: [number, number], b: [number, number]) {
+	const dy = (b[0] - a[0]) * M_LAT;
+	const dx = (b[1] - a[1]) * M_LON * Math.cos((a[0] * Math.PI) / 180);
+	return (Math.atan2(dx, dy) * 180) / Math.PI;
+}
+
+/**
+ * For each stop (in order) pick the vertex of the road line closest to it, never going backwards.
+ * Dynamic programming, so a route that doubles back past the same corner still lines up correctly.
+ */
+function project(stops: Stop[], line: [number, number][], cos: number): number[] {
+	const S = stops.length;
+	const V = line.length;
+	const arg: Int32Array[] = [];
+	let dp = new Float64Array(V);
+	for (let j = 0; j < V; j++) dp[j] = dist(stops[0].lat, stops[0].lon, line[j][0], line[j][1], cos);
+	for (let i = 1; i < S; i++) {
+		const pm = new Float64Array(V);
+		const pa = new Int32Array(V);
+		let m = Infinity;
+		let a = 0;
+		for (let j = 0; j < V; j++) {
+			if (dp[j] < m) {
+				m = dp[j];
+				a = j;
+			}
+			pm[j] = m;
+			pa[j] = a;
+		}
+		const nd = new Float64Array(V);
+		for (let j = 0; j < V; j++) nd[j] = pm[j] + dist(stops[i].lat, stops[i].lon, line[j][0], line[j][1], cos);
+		arg.push(pa);
+		dp = nd;
+	}
+	let j = 0;
+	let m = Infinity;
+	for (let k = 0; k < V; k++) if (dp[k] < m) ((m = dp[k]), (j = k));
+	const out = new Array<number>(S);
+	out[S - 1] = j;
+	for (let i = S - 1; i > 0; i--) {
+		j = arg[i - 1][j];
+		out[i - 1] = j;
+	}
+	return out;
+}
+
+function median(xs: number[]) {
+	const s = [...xs].sort((a, b) => a - b);
+	return s[Math.floor(s.length / 2)];
+}
+
+function cumulative(pts: [number, number][], cos: number) {
+	const cum = [0];
+	for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], cos));
+	return cum;
+}
+
+function buildTrack(ids: string[], stops: Record<string, Stop>, paths: [number, number][][]): Track | null {
+	ids = ids.filter((id) => stops[id]);
+	if (ids.length < 2) return null;
+	const list = ids.map((id) => stops[id]);
+	const cos = Math.cos((list[0].lat * Math.PI) / 180);
+	const step = Math.max(1, Math.ceil(list.length / 14));
+	const sample = list.filter((_, i) => i % step === 0);
+
+	const candidates = paths.length > 1 ? [...paths, paths.flat()] : paths;
+	let best: [number, number][] | null = null;
+	let bestScore = Infinity;
+	for (const p of candidates) {
+		if (p.length < 2) continue;
+		const score = median(sample.map((s) => Math.min(...p.map((v) => dist(s.lat, s.lon, v[0], v[1], cos)))));
+		if (score < bestScore) ((bestScore = score), (best = p));
+	}
+
+	const index = new Map<string, number[]>();
+	ids.forEach((id, i) => index.set(id, [...(index.get(id) ?? []), i]));
+
+	if (best && bestScore < 120) {
+		const at0 = project(list, best, cos);
+		const cum = cumulative(best, cos);
+		return { ids, pts: best, cum, at: at0.map((j) => cum[j]), index, straight: false };
+	}
+	const pts = list.map((s) => [s.lat, s.lon] as [number, number]);
+	const cum = cumulative(pts, cos);
+	return { ids, pts, cum, at: cum.slice(), index, straight: true };
+}
+
+export function buildTracks(route: Route): Record<Dir, Track[]> {
+	const out: Record<Dir, Track[]> = { outbound: [], inbound: [] };
+	for (const dir of ['outbound', 'inbound'] as Dir[]) {
+		for (const ids of route.dirs[dir].seqs) {
+			const t = buildTrack(ids, route.stops, route.dirs[dir].paths);
+			if (t) out[dir].push(t);
+		}
+	}
+	return out;
+}
+
+function pointAt(t: Track, arc: number) {
+	const { pts, cum } = t;
+	const a = Math.min(Math.max(arc, 0), cum[cum.length - 1]);
+	let lo = 0;
+	let hi = cum.length - 2;
+	while (lo < hi) {
+		const mid = (lo + hi + 1) >> 1;
+		if (cum[mid] <= a) lo = mid;
+		else hi = mid - 1;
+	}
+	const len = cum[lo + 1] - cum[lo];
+	const f = len > 0 ? (a - cum[lo]) / len : 0;
+	return {
+		lat: pts[lo][0] + f * (pts[lo + 1][0] - pts[lo][0]),
+		lon: pts[lo][1] + f * (pts[lo + 1][1] - pts[lo][1]),
+		heading: bearing(pts[lo], pts[lo + 1]),
+	};
+}
+
+// ---------- Where is each bus? ----------
+
+/** `elapsed` is how many seconds have passed since TfL made these predictions. */
+export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pred[], elapsed: number): Bus[] {
+	const byVehicle = new Map<string, Pred[]>();
+	for (const p of preds) (byVehicle.get(p.v) ?? byVehicle.set(p.v, []).get(p.v)!).push(p);
+
+	const buses: Bus[] = [];
+	for (const [v, all] of byVehicle) {
+		// A bus can have predictions for its next trip too. Use the trip it is on now.
+		const trips = new Map<string, Pred[]>();
+		for (const p of all) (trips.get(p.t) ?? trips.set(p.t, []).get(p.t)!).push(p);
+		let ps: Pred[] = [];
+		let soonest = Infinity;
+		for (const list of trips.values()) {
+			const m = Math.min(...list.map((p) => p.n));
+			if (m < soonest) ((soonest = m), (ps = list));
+		}
+		ps = ps.map((p) => ({ ...p, n: p.n - elapsed })).sort((a, b) => a.n - b.n);
+		const dir = ps[0].d;
+
+		// Which branch of the route is it on? The one that contains most of its upcoming stops, in order.
+		let track: Track | null = null;
+		let matched: { k: number; n: number }[] = [];
+		for (const t of tracks[dir]) {
+			const m: { k: number; n: number }[] = [];
+			let prev = -1;
+			for (const p of ps) {
+				const k = t.index.get(p.s)?.find((i) => i > prev);
+				if (k === undefined) continue;
+				m.push({ k, n: p.n });
+				prev = k;
+			}
+			if (m.length > matched.length) ((matched = m), (track = t));
+		}
+		if (!track || !matched.length) continue;
+
+		const upcoming = matched.findIndex((m) => m.n > 0);
+		let arc: number;
+		let idle = false;
+		let next: Bus['next'] = null;
+		if (upcoming === -1) {
+			arc = track.at[matched[matched.length - 1].k]; // has just reached the last stop we know about
+		} else {
+			const cur = matched[upcoming];
+			const stop = route.stops[track.ids[cur.k]];
+			next = { id: stop.id, name: stop.name, eta: cur.n };
+			if (cur.k === 0) {
+				arc = track.at[0]; // waiting at the start of the route
+				idle = cur.n > 300;
+			} else {
+				const prevArc = track.at[cur.k - 1];
+				const nextArc = track.at[cur.k];
+				let speed = DEFAULT_SPEED;
+				const after = matched[upcoming + 1];
+				if (after && after.k > cur.k && after.n > cur.n) {
+					const sp = (track.at[after.k] - nextArc) / (after.n - cur.n);
+					if (sp > 0.5 && sp < 25) speed = sp;
+				}
+				const wanted = nextArc - cur.n * speed;
+				arc = Math.max(prevArc, wanted);
+				idle = wanted < prevArc && cur.n > 300; // further away than one stop gap: probably standing at a terminus
+			}
+		}
+		const pt = pointAt(track, arc);
+		buses.push({ key: v, v, dir, lat: pt.lat, lon: pt.lon, heading: pt.heading, idle, dest: ps[0].to, next });
+	}
+	return buses;
+}
+
+/** Buses due at one stop, soonest first. */
+export function stopArrivals(preds: Pred[], stopId: string, elapsed: number, limit = 5) {
+	return preds
+		.filter((p) => p.s === stopId && p.n - elapsed > -20)
+		.map((p) => ({ v: p.v, to: p.to, eta: Math.max(0, p.n - elapsed) }))
+		.sort((a, b) => a.eta - b.eta)
+		.slice(0, limit);
+}
+
+export function minutes(seconds: number) {
+	if (seconds < 45) return 'due';
+	return `${Math.round(seconds / 60)} min`;
+}
