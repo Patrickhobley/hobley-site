@@ -30,6 +30,11 @@ import '../../styles/bus.css';
 				/>
 				<ul id="bus-list" role="listbox" hidden></ul>
 			</div>
+			<div class="bus-search bus-place">
+				<label class="sr-only" for="place-q">Find buses near a place</label>
+				<input id="place-q" type="text" role="combobox" aria-expanded="false" aria-controls="place-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" inputmode="search" enterkeyhint="search" placeholder="Or find buses near a place or postcode" />
+				<ul id="place-list" role="listbox" hidden></ul>
+			</div>
 			<div class="bus-modes" id="bus-modes" role="group" aria-label="What to show">
 				<button type="button" data-mode="all" aria-pressed="true">Buses &amp; trains</button>
 				<button type="button" data-mode="bus" aria-pressed="false">Buses</button>

@@ -60,6 +60,9 @@ let openStop: { stopId: string; popup: L.Popup; preds: StopPred[] | null; age0: 
 // except a rounded position to TfL, to ask which stops are close by.
 let me: Here | null = null;
 let meAcc = 0;
+// Set when the visitor searched for a place instead of sharing their location; buses are then measured from there.
+let placeName: string | null = null;
+const whereWord = () => placeName ?? 'you';
 let watchId: number | null = null;
 let locBusy = false;
 let locMsg = '';
@@ -535,7 +538,7 @@ function paintChips() {
 	const items = near.length ? near.map((n) => ({ id: n.id, name: n.name, sub: far(n.d) })) : popular().map((l) => ({ id: l.id, name: l.name, sub: '' }));
 	const label = $('bus-chips-label');
 	label.textContent = near.length
-		? 'Routes near you · running now'
+		? `Routes near ${placeName ?? 'you'} · running now`
 		: filter === 'train'
 			? 'Trains running now'
 			: svc.phase !== 'day'
@@ -612,15 +615,17 @@ const locOff = $<HTMLButtonElement>('bus-locate-off');
 const legend = $('bus-legend');
 
 function paintLoc() {
-	$('bus-locate-text').textContent = locBusy ? 'Finding you…' : me ? 'Centre on me' : 'Use my location';
+	$('bus-locate-text').textContent = locBusy ? 'Finding you…' : me && !placeName ? 'Centre on me' : 'Use my location';
 	locBtn.classList.toggle('on', !!me);
-	locOff.hidden = watchId === null;
+	locOff.hidden = watchId === null && !placeName;
+	locOff.setAttribute('aria-label', placeName ? `Stop showing buses near ${placeName}` : 'Stop using my location');
+	locOff.title = locOff.getAttribute('aria-label')!;
 	if (locMsg) {
 		legend.className = 'bus-legend warn';
 		legend.textContent = locMsg;
 	} else if (me && route) {
 		legend.className = 'bus-legend';
-		legend.innerHTML = '<span class="key towards" aria-hidden="true"></span>Towards you<span class="key away" aria-hidden="true"></span>Away from you';
+		legend.innerHTML = `<span class="key towards" aria-hidden="true"></span>Towards ${esc(whereWord())}<span class="key away" aria-hidden="true"></span>Away from ${esc(whereWord())}`;
 	}
 	legend.hidden = !(locMsg || (me && route));
 }
@@ -630,7 +635,7 @@ function drawMe() {
 	if (!me) return;
 	if (meAcc > 20 && meAcc < 1500) L.circle([me.lat, me.lon], { radius: meAcc, color: '#0b2a6f', weight: 1, opacity: 0.35, fillColor: '#0b2a6f', fillOpacity: 0.08, interactive: false }).addTo(youLayer);
 	L.marker([me.lat, me.lon], {
-		icon: L.divIcon({ className: 'you-pin', html: '<b></b><span>You</span>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+		icon: L.divIcon({ className: 'you-pin', html: `<b></b><span>${esc(placeName ?? 'You')}</span>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
 		interactive: false,
 		keyboard: false,
 		zIndexOffset: 500,
@@ -639,6 +644,10 @@ function drawMe() {
 
 function onFix(pos: GeolocationPosition) {
 	const first = !me;
+	if (placeName) {
+		placeName = null;
+		nearbyFrom = null;
+	}
 	me = { lat: pos.coords.latitude, lon: pos.coords.longitude };
 	meAcc = pos.coords.accuracy || 0;
 	locBusy = false;
@@ -683,6 +692,7 @@ function stopLocation() {
 	watchId = null;
 	locBusy = false;
 	me = null;
+	placeName = null;
 	nearBus = [];
 	nearBoards = new Map();
 	nearStations = [];
@@ -749,8 +759,126 @@ async function loadNearby(force = false) {
 }
 
 locBtn.addEventListener('click', startLocation);
+
+// ---------- Find a place ----------
+// Place names and postcodes come from postcodes.io (free, open data from Ordnance Survey and the ONS).
+// Picking one puts a pin there: buses are coloured by whether they are heading towards it, and the routes
+// near it are suggested, just as with "Use my location".
+interface Place { name: string; sub: string; lat: number; lon: number }
+const pq = $<HTMLInputElement>('place-q');
+const plist = $('place-list');
+let places: Place[] = [];
+let pActive = -1;
+let pRun = 0;
+let pTimer = 0;
+const inLondon = (p: Place) => p.lat > 51.25 && p.lat < 51.72 && p.lon > -0.57 && p.lon < 0.34;
+const PC = 'https://api.postcodes.io';
+
+async function findPlaces(text: string): Promise<Place[]> {
+	const t = text.trim();
+	if (t.length < 2) return [];
+	const get = async (path: string) => {
+		const r = await fetch(PC + path);
+		return r.ok ? ((await r.json()).result ?? []) : [];
+	};
+	const asPc = (r: any): Place => ({ name: r.postcode, sub: [r.admin_ward, r.admin_district].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude });
+	if (/^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i.test(t)) {
+		const r = await get(`/postcodes/${encodeURIComponent(t)}`);
+		return r && r.latitude ? [asPc(r)] : [];
+	}
+	const [pcs, named] = await Promise.all([
+		/^[a-z]{1,2}\d/i.test(t) ? get(`/postcodes?q=${encodeURIComponent(t)}&limit=4`) : Promise.resolve([]),
+		get(`/places?q=${encodeURIComponent(t)}&limit=15`),
+	]);
+	const out: Place[] = [
+		...(pcs as any[]).filter((r) => r.latitude).map(asPc),
+		...(named as any[])
+			.filter((r) => r.latitude)
+			.map((r) => ({ name: r.name_1, sub: [r.district_borough || r.county_unitary, r.local_type].filter(Boolean).join(' · '), lat: r.latitude, lon: r.longitude })),
+	];
+	// London places first: this map only has TfL buses.
+	return out.sort((a, b) => Number(inLondon(b)) - Number(inLondon(a))).slice(0, 8);
+}
+
+function paintPlaces() {
+	plist.replaceChildren(
+		...places.map((p, i) => {
+			const li = document.createElement('li');
+			li.id = `place-opt-${i}`;
+			li.setAttribute('role', 'option');
+			li.setAttribute('aria-selected', String(i === pActive));
+			li.className = inLondon(p) ? '' : 'off';
+			li.innerHTML = `<b>${esc(p.name)}</b><span>${esc(inLondon(p) ? p.sub : 'Outside London')}</span>`;
+			li.addEventListener('mousedown', (e) => (e.preventDefault(), goTo(p)));
+			return li;
+		}),
+	);
+	plist.hidden = !places.length;
+	pq.setAttribute('aria-expanded', String(!!places.length));
+	if (pActive >= 0) pq.setAttribute('aria-activedescendant', `place-opt-${pActive}`);
+	else pq.removeAttribute('aria-activedescendant');
+}
+
+function closePlaces() {
+	places = [];
+	pActive = -1;
+	paintPlaces();
+}
+
+function goTo(p: Place) {
+	closePlaces();
+	pq.value = p.name;
+	pq.blur();
+	if (!inLondon(p)) {
+		locMsg = `${p.name} is outside London. For buses there, try hobley.me/mainbus.`;
+		paintLoc();
+		return;
+	}
+	// A searched place takes over from live location until it is cleared.
+	if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+	watchId = null;
+	locBusy = false;
+	locMsg = '';
+	placeName = p.name;
+	me = { lat: p.lat, lon: p.lon };
+	meAcc = 0;
+	nearbyFrom = null;
+	nearby = [];
+	drawMe();
+	paintLoc();
+	paintChips();
+	map.setView([p.lat, p.lon], 16);
+	loadNearby(true);
+	render();
+}
+
+pq.addEventListener('input', () => {
+	clearTimeout(pTimer);
+	const text = pq.value;
+	if (text.trim().length < 2) return closePlaces();
+	pTimer = window.setTimeout(async () => {
+		const run = ++pRun;
+		let found: Place[] = [];
+		try {
+			found = await findPlaces(text);
+		} catch {}
+		if (run !== pRun || pq.value !== text) return;
+		places = found;
+		pActive = found.length ? 0 : -1;
+		paintPlaces();
+	}, 250);
+});
+pq.addEventListener('keydown', (e) => {
+	if (e.key === 'ArrowDown' && places.length) (e.preventDefault(), (pActive = (pActive + 1) % places.length), paintPlaces());
+	else if (e.key === 'ArrowUp' && places.length) (e.preventDefault(), (pActive = (pActive - 1 + places.length) % places.length), paintPlaces());
+	else if (e.key === 'Enter' && pActive >= 0) (e.preventDefault(), goTo(places[pActive]));
+	else if (e.key === 'Escape') closePlaces();
+});
+pq.addEventListener('blur', () => setTimeout(closePlaces, 120));
+
 locOff.addEventListener('click', () => {
 	locMsg = '';
+	pq.value = '';
 	stopLocation();
 });
 // If they have already said yes to this site, pick it up straight away without asking again.

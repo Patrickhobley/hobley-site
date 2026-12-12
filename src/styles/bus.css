@@ -27,16 +27,16 @@
 
 /* search */
 .bus-search { position: relative; }
-#bus-q { width: 100%; padding: 0.8rem 1rem; border: 2px solid var(--navy); border-radius: 0.9rem; background: #fff; color: var(--navy-d); font: 700 1rem var(--text); box-shadow: 0 6px 20px rgb(7 26 71 / 0.28); }
-#bus-q::placeholder { color: var(--slate); font-weight: 400; }
-#bus-q:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
-#bus-list { position: absolute; left: 0; right: 0; top: calc(100% + 0.35rem); z-index: 2; margin: 0; padding: 0.3rem; list-style: none; max-height: 18rem; overflow: auto; border: 2px solid var(--navy); border-radius: 0.9rem; background: #fff; box-shadow: 0 10px 30px rgb(7 26 71 / 0.35); }
-#bus-list li { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.55rem 0.7rem; border-radius: 0.55rem; cursor: pointer; color: var(--navy-d); }
-#bus-list li b { min-width: 3.2rem; font: 800 1rem var(--display); }
-#bus-list li span { color: var(--slate); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#bus-list li[aria-selected='true'], #bus-list li:hover { background: var(--soft); }
-#bus-list li.off b { opacity: 0.55; }
-#bus-list li.off span { font-style: italic; }
+#bus-q, #place-q { width: 100%; padding: 0.8rem 1rem; border: 2px solid var(--navy); border-radius: 0.9rem; background: #fff; color: var(--navy-d); font: 700 1rem var(--text); box-shadow: 0 6px 20px rgb(7 26 71 / 0.28); }
+#bus-q::placeholder, #place-q::placeholder { color: var(--slate); font-weight: 400; }
+#bus-q:focus-visible, #place-q:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+#bus-list, #place-list { position: absolute; left: 0; right: 0; top: calc(100% + 0.35rem); z-index: 2; margin: 0; padding: 0.3rem; list-style: none; max-height: 18rem; overflow: auto; border: 2px solid var(--navy); border-radius: 0.9rem; background: #fff; box-shadow: 0 10px 30px rgb(7 26 71 / 0.35); }
+#bus-list li, #place-list li { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.55rem 0.7rem; border-radius: 0.55rem; cursor: pointer; color: var(--navy-d); }
+#bus-list li b, #place-list li b { min-width: 3.2rem; font: 800 1rem var(--display); }
+#bus-list li span, #place-list li span { color: var(--slate); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#bus-list li[aria-selected='true'], #bus-list li:hover, #place-list li[aria-selected='true'], #place-list li:hover { background: var(--soft); }
+#bus-list li.off b, #place-list li.off b { opacity: 0.55; }
+#bus-list li.off span, #place-list li.off span { font-style: italic; }
 
 /* buses, trains, or both */
 .bus-modes { display: flex; width: fit-content; max-width: 100%; overflow: hidden; border: 2px solid var(--navy); border-radius: 999px; background: #fff; box-shadow: 0 4px 16px rgb(7 26 71 / 0.2); }
@@ -156,3 +156,9 @@
 /* /mainbus: real GPS has no heading for some buses */
 .bus-pin.nodir i { display: none; }
 .bus-chips button[aria-pressed='true'] { background: var(--toward); color: var(--navy-d); }
+
+
+/* Place search sits under the route box, a little smaller */
+#place-q { padding: 0.6rem 0.9rem; font-size: 0.95rem; font-weight: 600; }
+#place-list { z-index: 3; }
+#place-list li b { min-width: 0; }
