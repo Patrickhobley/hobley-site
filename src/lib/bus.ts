@@ -7,8 +7,9 @@
 export type Dir = 'outbound' | 'inbound';
 export interface Stop { id: string; name: string; lat: number; lon: number; letter: string }
 export interface DirData { paths: [number, number][][]; seqs: string[][] }
-export interface Route { id: string; name: string; stops: Record<string, Stop>; dirs: Record<Dir, DirData> }
-export interface Pred { v: string; t: string; d: Dir; s: string; n: number; to: string }
+export interface Route { id: string; name: string; mode: string; stops: Record<string, Stop>; dirs: Record<Dir, DirData> }
+/** `d` is empty when TfL left the direction out, which it does for some trains. */
+export interface Pred { v: string; t: string; d: Dir | ''; s: string; n: number; to: string }
 export interface LineInfo { id: string; name: string; mode: string }
 export interface Track {
 	ids: string[];
@@ -38,8 +39,14 @@ const round5 = (n: number) => Math.round(n * 1e5) / 1e5;
 const M_LAT = 110540;
 const M_LON = 111320;
 const DEFAULT_SPEED = 4; // metres per second, about 9 mph, used when a bus has no later stop to compare with
+const TRAIN_SPEED = 12; // and for a train
 
 // ---------- Shaping what TfL sends ----------
+
+/** "Brixton Underground Station" -> "Brixton". Bus stops and destinations get the same tidy. */
+export function cleanName(s: unknown): string {
+	return String(s ?? '').replace(/\s+(?:Underground|DLR|Rail|Overground|Tram)?\s*Station$/i, '').replace(/\s+/g, ' ').trim();
+}
 
 export function shapeLines(raw: any[]): LineInfo[] {
 	return (Array.isArray(raw) ? raw : [])
@@ -83,7 +90,7 @@ export function shapeRoute(id: string, rawOut: any, rawIn: any): Route {
 			const ids: string[] = [];
 			for (const sp of seq.stopPoint ?? []) {
 				if (typeof sp?.id !== 'string' || typeof sp.lat !== 'number' || typeof sp.lon !== 'number') continue;
-				stops[sp.id] ??= { id: sp.id, name: String(sp.name ?? ''), lat: round5(sp.lat), lon: round5(sp.lon), letter: String(sp.stopLetter ?? '') };
+				stops[sp.id] ??= { id: sp.id, name: cleanName(sp.name), lat: round5(sp.lat), lon: round5(sp.lon), letter: String(sp.stopLetter ?? '') };
 				ids.push(sp.id);
 			}
 			if (ids.length > 1) seqs.push(ids);
@@ -91,7 +98,8 @@ export function shapeRoute(id: string, rawOut: any, rawIn: any): Route {
 		dirs[dir] = { seqs, paths: parseLines(raw?.lineStrings) };
 	}
 	const name = String(rawOut?.lineName ?? rawIn?.lineName ?? id);
-	return { id, name, stops, dirs };
+	const mode = String(rawOut?.mode ?? rawIn?.mode ?? 'bus');
+	return { id, name, mode, stops, dirs };
 }
 
 /** TfL's arrivals reply, boiled down. `at` is when TfL made the predictions (ms since 1970). */
@@ -100,9 +108,8 @@ export function shapePreds(raw: any[]): { preds: Pred[]; at: number } {
 	let at = 0;
 	for (const p of Array.isArray(raw) ? raw : []) {
 		if (!p?.vehicleId || typeof p.timeToStation !== 'number') continue;
-		const d = p.direction === 'inbound' || p.direction === 'outbound' ? (p.direction as Dir) : null;
-		if (!d) continue;
-		preds.push({ v: String(p.vehicleId), t: String(p.tripId ?? ''), d, s: String(p.naptanId), n: p.timeToStation, to: String(p.destinationName ?? '') });
+		const d: Dir | '' = p.direction === 'inbound' || p.direction === 'outbound' ? (p.direction as Dir) : '';
+		preds.push({ v: String(p.vehicleId), t: String(p.tripId ?? ''), d, s: String(p.naptanId), n: p.timeToStation, to: cleanName(p.destinationName) });
 		const ts = Date.parse(p.timestamp);
 		if (ts > at) at = ts;
 	}
@@ -235,7 +242,7 @@ function pointAt(t: Track, arc: number) {
 // ---------- Where is each bus? ----------
 
 /** `elapsed` is how many seconds have passed since TfL made these predictions. */
-export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pred[], elapsed: number, defaultSpeed = DEFAULT_SPEED): Bus[] {
+export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pred[], elapsed: number, defaultSpeed?: number): Bus[] {
 	const byVehicle = new Map<string, Pred[]>();
 	for (const p of preds) (byVehicle.get(p.v) ?? byVehicle.set(p.v, []).get(p.v)!).push(p);
 
@@ -251,21 +258,26 @@ export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pr
 			if (m < soonest) ((soonest = m), (ps = list));
 		}
 		ps = ps.map((p) => ({ ...p, n: p.n - elapsed })).sort((a, b) => a.n - b.n);
-		const dir = ps[0].d;
+		// Some trains come without a direction: then try both ways round and keep the better fit.
+		const known = ps.find((p) => p.d)?.d || '';
+		const tryDirs: Dir[] = known ? [known] : ['outbound', 'inbound'];
 
 		// Which branch of the route is it on? The one that contains most of its upcoming stops, in order.
 		let track: Track | null = null;
+		let dir: Dir = tryDirs[0];
 		let matched: { k: number; n: number }[] = [];
-		for (const t of tracks[dir]) {
-			const m: { k: number; n: number }[] = [];
-			let prev = -1;
-			for (const p of ps) {
-				const k = t.index.get(p.s)?.find((i) => i > prev);
-				if (k === undefined) continue;
-				m.push({ k, n: p.n });
-				prev = k;
+		for (const d of tryDirs) {
+			for (const t of tracks[d]) {
+				const m: { k: number; n: number }[] = [];
+				let prev = -1;
+				for (const p of ps) {
+					const k = t.index.get(p.s)?.find((i) => i > prev);
+					if (k === undefined) continue;
+					m.push({ k, n: p.n });
+					prev = k;
+				}
+				if (m.length > matched.length) ((matched = m), (track = t), (dir = d));
 			}
-			if (m.length > matched.length) ((matched = m), (track = t));
 		}
 		if (!track || !matched.length) continue;
 
@@ -285,7 +297,7 @@ export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pr
 			} else {
 				const prevArc = track.at[cur.k - 1];
 				const nextArc = track.at[cur.k];
-				let speed = defaultSpeed;
+				let speed = defaultSpeed ?? (isTrain(route.mode) ? TRAIN_SPEED : DEFAULT_SPEED);
 				const after = matched[upcoming + 1];
 				if (after && after.k > cur.k && after.n > cur.n) {
 					const sp = (track.at[after.k] - nextArc) / (after.n - cur.n);
@@ -311,7 +323,7 @@ export function shapeStopPreds(raw: any[]): { preds: StopPred[]; at: number } {
 	let at = 0;
 	for (const p of Array.isArray(raw) ? raw : []) {
 		if (typeof p?.lineId !== 'string' || typeof p.timeToStation !== 'number') continue;
-		preds.push({ line: p.lineId, name: String(p.lineName ?? p.lineId), to: String(p.destinationName || p.towards || ''), n: p.timeToStation, v: String(p.vehicleId ?? '') });
+		preds.push({ line: p.lineId, name: String(p.lineName ?? p.lineId), to: cleanName(p.destinationName || p.towards), n: p.timeToStation, v: String(p.vehicleId ?? '') });
 		const ts = Date.parse(p.timestamp);
 		if (ts > at) at = ts;
 	}
@@ -326,6 +338,80 @@ export function stopBoard(preds: StopPred[], elapsed: number, limit = 8) {
 		.map((p) => ({ ...p, eta: Math.max(0, p.eta) }))
 		.sort((a, b) => a.eta - b.eta)
 		.slice(0, limit);
+}
+
+// ---------- What is running now? ----------
+
+export const TRAIN_MODES = ['tube', 'overground', 'dlr', 'elizabeth-line'];
+export const isTrain = (mode: string) => TRAIN_MODES.includes(mode);
+/** Night buses are the N routes: N25, N205 and so on. */
+export const isNightBus = (name: string) => /^n\d/i.test(name);
+
+/** How far through the day it is in London, 0 to 24, whatever the visitor's own clock says. */
+export function londonHour(ms: number): number {
+	const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(ms);
+	const get = (t: string) => Number(parts.find((x) => x.type === t)?.value ?? 0);
+	return get('hour') + get('minute') / 60;
+}
+
+/** day: the usual day routes. dusk: day and night routes overlap. night: only some routes run, so ask TfL which. */
+export type Phase = 'day' | 'dusk' | 'night';
+export function phaseOf(hour: number): Phase {
+	if (hour < 5.5) return 'night';
+	if (hour >= 23) return 'dusk';
+	return 'day';
+}
+
+export interface Service {
+	phase: Phase;
+	/** train lines that are not closed right now, or null before TfL has said */
+	trains: Set<string> | null;
+	/** bus routes with a bus on the road right now (only asked for at night), or null */
+	buses: Set<string> | null;
+}
+
+/** Is this route expected to be running now? Used to leave the ones that are not out of every suggestion. */
+export function isRunning(l: { id: string; name: string; mode: string }, svc: Service): boolean {
+	if (isTrain(l.mode)) return svc.trains ? svc.trains.has(l.id) : svc.phase === 'day';
+	if (svc.phase === 'night' && svc.buses) return svc.buses.has(l.id);
+	if (l.mode === 'river-bus') return svc.phase === 'day';
+	const night = isNightBus(l.name);
+	if (svc.phase === 'day') return !night;
+	if (svc.phase === 'dusk') return true;
+	return night; // the middle of the night and TfL has not told us which day routes are running
+}
+
+/** TfL's line status reply: the train lines that are not closed. Closed lines say "Service Closed" overnight. */
+export function shapeTrainStatus(raw: any[]): Set<string> {
+	const closed = /^(service closed|closed|not running|suspended)$/i;
+	const out = new Set<string>();
+	for (const l of Array.isArray(raw) ? raw : []) {
+		if (typeof l?.id !== 'string') continue;
+		const st: any[] = Array.isArray(l.lineStatuses) ? l.lineStatuses : [];
+		if (!st.length || st.some((x) => !closed.test(String(x?.statusSeverityDescription ?? '').trim()))) out.add(l.id);
+	}
+	return out;
+}
+
+/** TfL's every-bus-now reply, reduced to the routes that have at least one bus on the road. */
+export function shapeRunning(raw: any[]): Set<string> {
+	const out = new Set<string>();
+	for (const p of Array.isArray(raw) ? raw : []) if (typeof p?.lineId === 'string' && typeof p.timeToStation === 'number') out.add(p.lineId);
+	return out;
+}
+
+const TAGS: Record<string, string> = {
+	bakerloo: 'BAK', central: 'CEN', circle: 'CIR', district: 'DIS', 'hammersmith-city': 'H&C', jubilee: 'JUB', metropolitan: 'MET',
+	northern: 'NOR', piccadilly: 'PIC', victoria: 'VIC', 'waterloo-city': 'W&C', dlr: 'DLR', elizabeth: 'ELZ', lioness: 'LIO',
+	mildmay: 'MIL', windrush: 'WIN', weaver: 'WEA', suffragette: 'SUF', liberty: 'LIB',
+};
+/** What goes on the marker: the number for a bus, a short code for a train line. */
+export function pinTag(id: string, name: string, mode: string): string {
+	return isTrain(mode) ? (TAGS[id] ?? name.slice(0, 3).toUpperCase()) : name;
+}
+
+export function modeLabel(mode: string): string {
+	return ({ bus: 'Bus', 'river-bus': 'River bus', tube: 'Tube', overground: 'Overground', dlr: 'DLR', 'elizabeth-line': 'Elizabeth line' } as Record<string, string>)[mode] ?? 'Bus';
 }
 
 // ---------- Towards you, or away? ----------
@@ -379,26 +465,62 @@ export function approach(bus: Pick<Bus, 'track' | 'arc'>, me: Here): { state: Ap
 
 // ---------- Routes near you ----------
 
-export interface Nearby { id: string; name: string; d: number; stop: string }
+export interface Nearby { id: string; name: string; d: number; stop: string; mode: string }
+/** One stop or station close to you, with the routes that call there. */
+export interface NearStop { id: string; name: string; d: number; lines: { id: string; name: string }[] }
 
 /** Straight-line metres between two points (fine for a few kilometres). */
 export function metres(a: Here, b: Here) {
 	return dist(a.lat, a.lon, b.lat, b.lon, Math.cos((a.lat * Math.PI) / 180));
 }
 
-/** TfL's stops-near-a-point reply, turned into one entry per route with the nearest stop that serves it. */
-export function shapeNearby(raw: any, me: Here): Nearby[] {
-	const best = new Map<string, Nearby>();
+/** TfL's stops-near-a-point reply: the stops, nearest first. `known` leaves out lines we do not draw (national rail). */
+export function shapeNearStops(raw: any, me: Here, known: (lineId: string) => boolean = () => true): NearStop[] {
+	const out: NearStop[] = [];
 	for (const sp of Array.isArray(raw?.stopPoints) ? raw.stopPoints : []) {
 		if (typeof sp?.lat !== 'number' || typeof sp.lon !== 'number') continue;
-		const d = metres(me, { lat: sp.lat, lon: sp.lon });
+		const lines: NearStop['lines'] = [];
 		for (const l of Array.isArray(sp.lines) ? sp.lines : []) {
-			if (typeof l?.id !== 'string') continue;
+			if (typeof l?.id === 'string' && known(l.id)) lines.push({ id: l.id, name: String(l.name ?? l.id) });
+		}
+		if (!lines.length) continue;
+		out.push({ id: String(sp.naptanId ?? sp.id ?? ''), name: cleanName(sp.commonName), d: metres(me, { lat: sp.lat, lon: sp.lon }), lines });
+	}
+	return out.sort((a, b) => a.d - b.d);
+}
+
+/**
+ * Which stops should we ask for live arrivals, so that every route near you gets checked at least once?
+ * Nearest first, keeping a stop only if it serves a route we have not covered yet. At most `max` stops.
+ */
+export function pickChecks(stops: NearStop[], max = 6): NearStop[] {
+	const seen = new Set<string>();
+	const picks: NearStop[] = [];
+	for (const s of [...stops].sort((a, b) => a.d - b.d)) {
+		if (picks.length >= max) break;
+		if (!s.lines.some((l) => !seen.has(l.id))) continue;
+		picks.push(s);
+		for (const l of s.lines) seen.add(l.id);
+	}
+	return picks;
+}
+
+/** One entry per route, with the nearest stop it uses. `keep` decides whether a route at a stop counts. */
+export function nearLines(stops: NearStop[], mode: string, keep: (stop: NearStop, lineId: string) => boolean): Nearby[] {
+	const best = new Map<string, Nearby>();
+	for (const s of stops) {
+		for (const l of s.lines) {
+			if (!keep(s, l.id)) continue;
 			const have = best.get(l.id);
-			if (!have || d < have.d) best.set(l.id, { id: l.id, name: String(l.name ?? l.id), d, stop: String(sp.commonName ?? '').replace(/\s+/g, ' ').trim() });
+			if (!have || s.d < have.d) best.set(l.id, { id: l.id, name: l.name, d: s.d, stop: s.name, mode });
 		}
 	}
 	return [...best.values()].sort((a, b) => a.d - b.d || a.name.localeCompare(b.name, 'en', { numeric: true }));
+}
+
+/** Plain version: every route that calls at the stops, running or not. */
+export function shapeNearby(raw: any, me: Here): Nearby[] {
+	return nearLines(shapeNearStops(raw, me), 'bus', () => true);
 }
 
 /** "40 m", "350 m", "1.2 km". */

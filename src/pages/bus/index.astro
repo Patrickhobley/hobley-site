@@ -5,7 +5,7 @@ import '../../styles/bus.css';
 
 <Base
 	title="London buses"
-	description="A live map of London buses and river buses. Pick a route to see where its buses are right now."
+	description="A live map of London buses, river buses and trains, with the night buses and Night Tube when it is late. Pick a route to see where its vehicles are right now."
 	footer={false}
 >
 	<section class="bus" aria-label="Live London bus map">
@@ -30,8 +30,13 @@ import '../../styles/bus.css';
 				/>
 				<ul id="bus-list" role="listbox" hidden></ul>
 			</div>
+			<div class="bus-modes" id="bus-modes" role="group" aria-label="What to show">
+				<button type="button" data-mode="all" aria-pressed="true">Buses &amp; trains</button>
+				<button type="button" data-mode="bus" aria-pressed="false">Buses</button>
+				<button type="button" data-mode="train" aria-pressed="false">Trains</button>
+			</div>
 			<div class="bus-row">
-				<p class="bus-status" id="bus-status" role="status">Pick a route to see its buses.</p>
+				<p class="bus-status" id="bus-status" role="status">Pick a route to see where its buses or trains are.</p>
 				<div class="bus-loc">
 					<button type="button" class="bus-locate" id="bus-locate">
 						<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
@@ -50,6 +55,7 @@ import '../../styles/bus.css';
 			<details class="bus-routes" id="bus-routes" hidden>
 				<summary>All routes <span id="bus-routes-n"></span></summary>
 				<div class="bus-routes-body" id="bus-routes-body"></div>
+				<label class="bus-routes-all"><input type="checkbox" id="bus-routes-all" /> Also show routes that are not running now</label>
 			</details>
 			<details class="bus-about">
 				<summary>About this map</summary>
@@ -60,6 +66,12 @@ import '../../styles/bus.css';
 					<span class="dot key unk" aria-hidden="true"></span> a bus when your location is off. The arrow on a bus
 					is the way it is heading. <span class="dot stop-dot" aria-hidden="true"></span> a stop; tap one to see
 					what is due.
+				</p>
+				<p>
+					<strong>Running now.</strong> Only routes that are running at this hour are suggested. After dark that
+					means the night buses, any day routes that still have a bus on the road, and the Night Tube and
+					other trains TfL says are open. Trains show as squares. Tap a route in the full list to see it even
+					if it is not running.
 				</p>
 				<p>
 					Your location stays in your browser. To suggest routes near you, a position rounded to about 100 m is

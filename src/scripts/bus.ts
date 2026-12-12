@@ -3,13 +3,15 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-	approach, buildTracks, far, metres, minutes, placeBuses, shapeLines, shapeNearby, shapePreds, shapeRoute, shapeStopPreds, stopBoard,
-	type Approach, type Bus, type Here, type LineInfo, type Nearby, type Pred, type Route, type StopPred, type Track, type Dir,
+	approach, buildTracks, far, isNightBus, isRunning, isTrain, londonHour, metres, minutes, modeLabel, nearLines, phaseOf, pickChecks, pinTag,
+	placeBuses, shapeLines, shapePreds, shapeNearStops, shapeRoute, shapeRunning, shapeStopPreds, shapeTrainStatus, stopBoard,
+	type Approach, type Bus, type Here, type LineInfo, type Nearby, type NearStop, type Pred, type Route, type Service, type StopPred, type Track, type Dir,
 } from '../lib/bus';
 
 const API = 'https://api.tfl.gov.uk';
 const POLL_MS = 15000;
 const QUICK = ['11', '15', '24', '25', '38', '73', '159', '205'];
+const QUICK_NIGHT = ['n29', 'n38', 'n73', 'n15', 'n25', 'n205', 'n18', 'n9']; // busy night routes, shown first after dark
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -61,9 +63,23 @@ let meAcc = 0;
 let watchId: number | null = null;
 let locBusy = false;
 let locMsg = '';
-let nearby: Nearby[] = [];
+let nearBus: NearStop[] = []; // bus stops close to you
+let nearBoards = new Map<string, Set<string>>(); // for each of those we asked about: the routes with a bus due there now
+let nearStations: NearStop[] = []; // train stations close to you
+let nearby: Nearby[] = []; // routes near you that are running now, nearest first
 let nearbyFrom: Here | null = null;
 let nearbyBusy = false;
+
+// What is running now: night buses and the Night Tube after dark, the day routes by day.
+const svc: Service = { phase: phaseOf(londonHour(Date.now())), trains: null, buses: null };
+let filter: 'all' | 'bus' | 'train' = 'all';
+let showAllRoutes = false;
+let linesReady: () => void = () => {};
+const linesLoaded = new Promise<void>((res) => (linesReady = res));
+// A route with a vehicle due at a stop near you is running, whatever the clock says.
+const running = (l: LineInfo) => isRunning(l, svc) || nearby.some((n) => n.id === l.id);
+const inFilter = (l: LineInfo) => filter === 'all' || (filter === 'train') === isTrain(l.mode);
+const nearInFilter = (n: Nearby) => filter === 'all' || (filter === 'train') === (n.mode === 'train');
 const youLayer = L.layerGroup().addTo(map);
 
 const status = $('bus-status');
@@ -99,23 +115,30 @@ function paintList() {
 function openList() {
 	const text = typed ? q.value.trim().toLowerCase() : '';
 	if (!text) {
-		// Nothing typed yet: suggest the routes that stop near you.
-		if (!me || !nearby.length) return closeList();
-		shown = nearby.slice(0, 8).map((n) => lines.find((l) => l.id === n.id) ?? { id: n.id, name: n.name, mode: 'bus' });
+		// Nothing typed yet: suggest the routes near you that are running now.
+		const near = nearby.filter(nearInFilter).slice(0, 8);
+		if (!me || !near.length) return closeList();
+		shown = near.map((n) => lines.find((l) => l.id === n.id) ?? { id: n.id, name: n.name, mode: n.mode === 'train' ? 'tube' : 'bus' });
 	} else {
 		if (!lines.length) return closeList();
-		const starts = lines.filter((l) => l.name.toLowerCase().startsWith(text) || l.id.startsWith(text));
-		const has = lines.filter((l) => !starts.includes(l) && (l.name.toLowerCase().includes(text) || l.id.includes(text)));
-		// Routes that stop near you come first.
+		// Only routes that are running now are suggested, the ones near you first.
+		const live = lines.filter((l) => inFilter(l) && running(l));
+		const starts = live.filter((l) => l.name.toLowerCase().startsWith(text) || l.id.startsWith(text));
+		const has = live.filter((l) => !starts.includes(l) && (l.name.toLowerCase().includes(text) || l.id.includes(text)));
 		shown = [...starts.sort(byNear), ...has.sort(byNear)].slice(0, 8);
+		// A number typed in full that is not running: say so instead of leaving the list empty.
+		const exact = lines.find((l) => l.name.toLowerCase() === text && !running(l));
+		if (exact) shown.push(exact);
 	}
 	list.replaceChildren(
 		...shown.map((l, i) => {
 			const li = document.createElement('li');
 			li.id = `bus-opt-${i}`;
 			li.setAttribute('role', 'option');
+			const off = !running(l);
+			li.className = off ? 'off' : '';
 			const near = nearFor(l.id);
-			li.innerHTML = `<b>${esc(l.name)}</b><span>${near ? `${far(near.d)} away · ${esc(near.stop)}` : l.mode === 'river-bus' ? 'River bus' : 'Bus'}</span>`;
+			li.innerHTML = `<b>${esc(l.name)}</b><span>${off ? 'Not running right now' : near ? `${far(near.d)} away · ${esc(near.stop)}` : modeLabel(l.mode)}</span>`;
 			li.addEventListener('mousedown', (e) => {
 				e.preventDefault();
 				choose(l.id);
@@ -168,14 +191,19 @@ function markCurrent(id: string) {
 	routesBox.querySelectorAll<HTMLElement>('button[data-id]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.id === id)));
 }
 function buildRouteList() {
-	const groups: [string, LineInfo[]][] = [
-		['Day buses', lines.filter((l) => l.mode !== 'river-bus' && !/^n\d/i.test(l.name))],
-		['Night buses', lines.filter((l) => l.mode !== 'river-bus' && /^n\d/i.test(l.name))],
-		['River buses', lines.filter((l) => l.mode === 'river-bus')],
-	];
+	if (!lines.length) return;
+	const pool = lines.filter(inFilter);
+	const buses = pool.filter((l) => !isTrain(l.mode));
+	const night: [string, LineInfo[]] = ['Night buses', buses.filter((l) => l.mode !== 'river-bus' && isNightBus(l.name))];
+	const day: [string, LineInfo[]] = ['Day buses', buses.filter((l) => l.mode !== 'river-bus' && !isNightBus(l.name))];
+	const river: [string, LineInfo[]] = ['River buses', buses.filter((l) => l.mode === 'river-bus')];
+	const trains = ['tube', 'overground', 'dlr', 'elizabeth-line'].map((m) => [modeLabel(m), pool.filter((l) => l.mode === m)] as [string, LineInfo[]]);
+	// After dark the night routes and the Night Tube come first.
+	const groups = svc.phase === 'day' ? [day, night, river, ...trains] : [night, ...trains, day, river];
 	const body = $('bus-routes-body');
 	body.replaceChildren();
-	for (const [title, items] of groups) {
+	for (const [title, all] of groups) {
+		const items = all.filter((l) => showAllRoutes || running(l));
 		if (!items.length) continue;
 		const h = document.createElement('h3');
 		h.textContent = `${title} (${items.length})`;
@@ -186,18 +214,25 @@ function buildRouteList() {
 			b.type = 'button';
 			b.dataset.id = l.id;
 			b.textContent = l.name;
-			b.setAttribute('aria-label', `Route ${l.name}`);
+			const off = !running(l);
+			b.className = off ? 'off' : '';
+			b.setAttribute('aria-label', `${isTrain(l.mode) ? 'Line' : 'Route'} ${l.name}${off ? ', not running now' : ''}`);
 			li.appendChild(b);
 			ul.appendChild(li);
 		}
 		body.appendChild(h);
 		body.appendChild(ul);
 	}
-	$('bus-routes-n').textContent = `(${lines.length})`;
+	if (!body.children.length) body.textContent = 'Nothing is running in this group right now.';
+	$('bus-routes-n').textContent = `(${pool.filter(running).length} running)`;
 	routesBox.hidden = false;
 	const now = current();
 	if (now) markCurrent(now.id);
 }
+$<HTMLInputElement>('bus-routes-all').addEventListener('change', (e) => {
+	showAllRoutes = (e.target as HTMLInputElement).checked;
+	buildRouteList();
+});
 $('bus-routes-body').addEventListener('click', (e) => {
 	const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-id]');
 	if (!b) return;
@@ -343,16 +378,14 @@ function busHtml(b: Bus, rel: Approach | null) {
 	return `<b>${esc(route ? lineName(route.id) : '')}</b> to ${esc(b.dest || 'unknown')}${way}${nxt}<div class="pop-sub">${esc(b.v)}${b.idle ? ' · standing' : ''}</div>`;
 }
 
-const pinClass = (b: Bus, rel: Approach | null) => {
-	const name = route ? lineName(route.id) : '';
-	return `bus-pin ${rel ?? 'unk'}${name.length > 3 ? ' long' : ''}${b.idle ? ' idle' : ''}`;
-};
+const pinText = () => (route ? pinTag(route.id, lineName(route.id), route.mode) : '');
+const pinClass = (b: Bus, rel: Approach | null) =>
+	`bus-pin ${rel ?? 'unk'}${route && isTrain(route.mode) ? ' train' : ''}${pinText().length > 3 ? ' long' : ''}${b.idle ? ' idle' : ''}`;
 
 function icon(b: Bus, cls: string) {
-	const name = route ? lineName(route.id) : '';
 	return L.divIcon({
 		className: cls,
-		html: `<i></i><b>${esc(name)}</b>`,
+		html: `<i></i><b>${esc(pinText())}</b>`,
 		iconSize: [30, 30],
 		iconAnchor: [15, 15],
 	});
@@ -399,7 +432,7 @@ function render() {
 	showStop();
 	const ago = Math.round((performance.now() - live.got) / 1000);
 	say(
-		`<b>${esc(lineName(route.id))}</b> · ${buses.length} ${buses.length === 1 ? 'bus' : 'buses'}${me && buses.length ? ` · ${toward} towards you` : ''} · updated ${ago < 3 ? 'just now' : `${ago}s ago`}` +
+		`<b>${esc(lineName(route.id))}</b> · ${buses.length} ${isTrain(route.mode) ? 'train' : 'bus'}${buses.length === 1 ? '' : isTrain(route.mode) ? 's' : 'es'}${me && buses.length ? ` · ${toward} towards you` : ''} · updated ${ago < 3 ? 'just now' : `${ago}s ago`}` +
 			(problem ? ` · <span class="warn">${esc(problem)}</span>` : ''),
 	);
 }
@@ -445,6 +478,8 @@ async function select(raw: string) {
 		if (run !== token) return;
 		if (!out && !back) throw new NotFound('No such route');
 		route = shapeRoute(id, out, back);
+		const known = lines.find((l) => l.id === id);
+		if (known) route.mode = known.mode;
 		tracks = buildTracks(route);
 		const { preds, at } = shapePreds(arrivals);
 		const skew = at ? (Date.now() - at) / 1000 : 0;
@@ -453,7 +488,7 @@ async function select(raw: string) {
 		drawRoute(route);
 		render();
 		paintLoc();
-		if (!preds.length) say(`<b>${esc(route.name)}</b> · no live buses right now (it may not be running at this hour)`);
+		if (!preds.length) say(`<b>${esc(route.name)}</b> · no live ${isTrain(route.mode) ? 'trains right now (the line may be closed at this hour)' : 'buses right now (it may not be running at this hour)'}`);
 		startPolling(run);
 	} catch (e) {
 		if (run !== token) return;
@@ -478,26 +513,97 @@ addEventListener('hashchange', () => {
 });
 
 // ---------- Suggestions under the search box ----------
+// Only routes that are running now are ever suggested.
+function popular(): LineInfo[] {
+	const pool = lines.filter((l) => inFilter(l) && running(l));
+	const late = svc.phase !== 'day';
+	const seen = new Set<string>();
+	const buses = [...(late ? QUICK_NIGHT : []), ...QUICK].flatMap((id) => {
+		const l = pool.find((x) => x.id === id);
+		if (!l || seen.has(id)) return [];
+		seen.add(id);
+		return [l];
+	});
+	const trains = pool.filter((l) => isTrain(l.mode));
+	if (filter === 'train') return trains.slice(0, 10);
+	if (filter === 'bus') return buses.slice(0, 8);
+	return late ? [...trains.slice(0, 5), ...buses.slice(0, 5)] : buses.slice(0, 8);
+}
+
 function paintChips() {
-	const items = me && nearby.length
-		? nearby.slice(0, 10).map((n) => ({ id: n.id, name: n.name, sub: far(n.d) }))
-		: QUICK.flatMap((id) => {
-				const l = lines.find((x) => x.id === id);
-				return l ? [{ id: l.id, name: l.name, sub: '' }] : [];
-			});
+	const near = me ? nearby.filter(nearInFilter).slice(0, 10) : [];
+	const items = near.length ? near.map((n) => ({ id: n.id, name: n.name, sub: far(n.d) })) : popular().map((l) => ({ id: l.id, name: l.name, sub: '' }));
 	const label = $('bus-chips-label');
-	label.textContent = me && nearby.length ? 'Routes near you' : 'Popular routes';
+	label.textContent = near.length
+		? 'Routes near you · running now'
+		: filter === 'train'
+			? 'Trains running now'
+			: svc.phase !== 'day'
+				? 'Night services running now'
+				: 'Popular routes';
 	label.hidden = !items.length;
 	$('bus-chips').replaceChildren(
 		...items.map((it) => {
 			const b = document.createElement('button');
 			b.type = 'button';
 			b.innerHTML = `${esc(it.name)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}`;
-			b.setAttribute('aria-label', `Show route ${it.name}${it.sub ? `, ${it.sub} away` : ''}`);
+			b.setAttribute('aria-label', `Show ${it.name}${it.sub ? `, ${it.sub} away` : ''}`);
 			b.addEventListener('click', () => select(it.id));
 			return b;
 		}),
 	);
+}
+
+// ---------- Buses, trains, or both ----------
+const modeBox = $('bus-modes');
+function paintModes() {
+	modeBox.querySelectorAll<HTMLElement>('button[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === filter)));
+}
+modeBox.addEventListener('click', (e) => {
+	const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-mode]');
+	if (!b) return;
+	filter = b.dataset.mode as typeof filter;
+	paintModes();
+	refreshUi();
+});
+
+// Everything that depends on what is running: suggestions, the route list, the routes near you.
+function refreshUi() {
+	svc.phase = phaseOf(londonHour(Date.now()));
+	computeNearby();
+	buildRouteList();
+	paintChips();
+	if (document.activeElement === q) openList();
+}
+
+async function loadStatus() {
+	try {
+		svc.trains = shapeTrainStatus(await tfl('/Line/Mode/tube,overground,dlr,elizabeth-line/Status'));
+		refreshUi();
+	} catch {
+		/* try again on the next round */
+	}
+}
+
+// In the small hours only some day routes still run, so ask TfL which routes have a bus on the road.
+async function loadRunning() {
+	svc.phase = phaseOf(londonHour(Date.now()));
+	if (svc.phase !== 'night') {
+		svc.buses = null;
+		return;
+	}
+	const stop = new AbortController();
+	const timer = setTimeout(() => stop.abort(), 45000);
+	try {
+		const set = shapeRunning(await tfl('/Mode/bus/Arrivals?count=1', stop.signal));
+		if (!set.size) throw new Error('no buses listed'); // an empty answer is a hiccup, not a closed network
+		svc.buses = set;
+		refreshUi();
+	} catch {
+		/* until it answers, only the night routes are suggested */
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 // ---------- Your location ----------
@@ -515,11 +621,8 @@ function paintLoc() {
 	} else if (me && route) {
 		legend.className = 'bus-legend';
 		legend.innerHTML = '<span class="key towards" aria-hidden="true"></span>Towards you<span class="key away" aria-hidden="true"></span>Away from you';
-	} else if (me) {
-		legend.className = 'bus-legend';
-		legend.textContent = 'Pick a route to see which buses are heading your way.';
 	}
-	legend.hidden = !(locMsg || me);
+	legend.hidden = !(locMsg || (me && route));
 }
 
 function drawMe() {
@@ -580,6 +683,9 @@ function stopLocation() {
 	watchId = null;
 	locBusy = false;
 	me = null;
+	nearBus = [];
+	nearBoards = new Map();
+	nearStations = [];
 	nearby = [];
 	nearbyFrom = null;
 	youLayer.clearLayers();
@@ -588,22 +694,53 @@ function stopLocation() {
 	render();
 }
 
-async function loadNearby() {
-	if (!me || nearbyBusy || (nearbyFrom && metres(me, nearbyFrom) < 250)) return;
+function computeNearby() {
+	const live = (id: string) => {
+		const l = lines.find((x) => x.id === id);
+		return !!l && running(l);
+	};
+	const buses = nearLines(nearBus.filter((st) => nearBoards.has(st.id)), 'bus', (st, id) => nearBoards.get(st.id)!.has(id));
+	const trains = nearLines(nearStations, 'train', (_st, id) => live(id));
+	// Show each route the way the rest of the page names it ("Victoria", not "victoria").
+	nearby = [...buses, ...trains].map((n) => ({ ...n, name: lines.find((x) => x.id === n.id)?.name ?? n.name })).sort((a, b) => a.d - b.d);
+}
+
+async function loadNearby(force = false) {
+	if (!me || nearbyBusy || (!force && nearbyFrom && metres(me, nearbyFrom) < 250)) return;
 	nearbyBusy = true;
 	const here = me;
 	try {
+		await linesLoaded;
 		// Rounded to about 100 m before it leaves the page.
-		const ask = (radius: number) =>
-			tfl(`/StopPoint?lat=${here.lat.toFixed(3)}&lon=${here.lon.toFixed(3)}&stopTypes=NaptanPublicBusCoachTram&radius=${radius}&modes=bus`);
-		let found = shapeNearby(await ask(600), here);
-		if (!found.length) found = shapeNearby(await ask(1500), here);
+		const ask = (radius: number, types: string, modes: string) =>
+			tfl(`/StopPoint?lat=${here.lat.toFixed(3)}&lon=${here.lon.toFixed(3)}&stopTypes=${types}&radius=${radius}&modes=${modes}`);
+		const trainLine = (id: string) => {
+			const l = lines.find((x) => x.id === id);
+			return !!l && isTrain(l.mode);
+		};
+		const [rawBus, rawStn] = await Promise.all([
+			ask(600, 'NaptanPublicBusCoachTram', 'bus'),
+			ask(1200, 'NaptanMetroStation,NaptanRailStation', 'tube,overground,dlr,elizabeth-line'),
+		]);
+		let stops = shapeNearStops(rawBus, here);
+		if (!stops.length) stops = shapeNearStops(await ask(1500, 'NaptanPublicBusCoachTram', 'bus'), here);
+		// Ask each stop what is due. A route with nothing due at the stops that serve it is not running, so it is not suggested.
+		const boards = new Map<string, Set<string>>();
+		await Promise.all(
+			pickChecks(stops).map(async (st) => {
+				const { preds } = shapeStopPreds(await tfl(`/StopPoint/${st.id}/Arrivals`));
+				boards.set(st.id, new Set(preds.filter((p) => p.n > -20).map((p) => p.line)));
+			}),
+		);
 		if (me) {
-			nearby = found;
+			nearBus = stops;
+			nearBoards = boards;
+			nearStations = shapeNearStops(rawStn, here, trainLine);
 			nearbyFrom = here;
+			computeNearby();
 		}
 	} catch {
-		setTimeout(loadNearby, 20000); // TfL busy or offline: try again shortly
+		setTimeout(() => loadNearby(), 20000); // TfL busy or offline: try again shortly
 	} finally {
 		nearbyBusy = false;
 	}
@@ -626,14 +763,30 @@ navigator.permissions
 (async () => {
 	const fromHash = decodeURIComponent(location.hash.slice(1));
 	if (fromHash) select(fromHash);
+	paintModes();
+	loadStatus();
+	loadRunning();
 	try {
-		lines = shapeLines(await tfl('/Line/Mode/bus,river-bus'));
+		lines = shapeLines(await tfl('/Line/Mode/bus,river-bus,tube,overground,dlr,elizabeth-line'));
 	} catch {
+		linesReady();
 		return;
 	}
-	buildRouteList();
-	paintChips();
+	linesReady();
+	refreshUi();
 	const now = current();
-	if (now) q.value = now.name;
+	if (now) q.value = lineName(now.id);
 	else if (fromHash) q.value = lineName(fromHash.toLowerCase());
 })();
+
+// Keep what counts as "running now" fresh while the page stays open.
+setInterval(() => !document.hidden && loadStatus(), 5 * 60000);
+setInterval(() => !document.hidden && loadRunning(), 15 * 60000);
+setInterval(() => !document.hidden && me && loadNearby(true), 3 * 60000);
+setInterval(() => {
+	const p = phaseOf(londonHour(Date.now()));
+	if (p === svc.phase) return;
+	if (p === 'night') loadRunning();
+	else svc.buses = null;
+	refreshUi();
+}, 60000);
