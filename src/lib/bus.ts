@@ -299,11 +299,28 @@ export function placeBuses(route: Route, tracks: Record<Dir, Track[]>, preds: Pr
 	return buses;
 }
 
-/** Buses due at one stop, soonest first. */
-export function stopArrivals(preds: Pred[], stopId: string, elapsed: number, limit = 5) {
+/** One bus due at a stop, on any route. */
+export interface StopPred { line: string; name: string; to: string; n: number; v: string }
+
+/** TfL's reply for one stop: every route that calls there. `at` is when TfL made the predictions. */
+export function shapeStopPreds(raw: any[]): { preds: StopPred[]; at: number } {
+	const preds: StopPred[] = [];
+	let at = 0;
+	for (const p of Array.isArray(raw) ? raw : []) {
+		if (typeof p?.lineId !== 'string' || typeof p.timeToStation !== 'number') continue;
+		preds.push({ line: p.lineId, name: String(p.lineName ?? p.lineId), to: String(p.destinationName || p.towards || ''), n: p.timeToStation, v: String(p.vehicleId ?? '') });
+		const ts = Date.parse(p.timestamp);
+		if (ts > at) at = ts;
+	}
+	return { preds, at };
+}
+
+/** The board for one stop: soonest first, with the countdown moved on by `elapsed` seconds. */
+export function stopBoard(preds: StopPred[], elapsed: number, limit = 8) {
 	return preds
-		.filter((p) => p.s === stopId && p.n - elapsed > -20)
-		.map((p) => ({ v: p.v, to: p.to, eta: Math.max(0, p.n - elapsed) }))
+		.map((p) => ({ ...p, eta: p.n - elapsed }))
+		.filter((p) => p.eta > -20)
+		.map((p) => ({ ...p, eta: Math.max(0, p.eta) }))
 		.sort((a, b) => a.eta - b.eta)
 		.slice(0, limit);
 }

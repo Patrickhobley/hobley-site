@@ -67,6 +67,13 @@
 .pop-list { margin: 0.35rem 0 0; padding: 0; list-style: none; color: var(--ink); }
 .pop-list li { display: flex; justify-content: space-between; gap: 1rem; }
 .pop-list li span:last-child { font-weight: 700; white-space: nowrap; }
+.stop-board { display: grid; gap: 0.3rem; margin: 0.5rem 0 0.4rem; padding: 0; list-style: none; }
+.stop-board button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; width: 100%; padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 0.6rem; background: var(--wall); color: var(--ink); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+.stop-board button:hover { border-color: var(--accent); }
+.stop-board button.here { border-color: #e8232e; }
+.stop-board .pill { min-width: 2.5rem; padding: 0.05rem 0.45rem; border-radius: 999px; background: #e8232e; color: #fff; font: 800 0.85rem var(--display); text-align: center; }
+.stop-board .to { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop-board .eta { font-weight: 700; white-space: nowrap; }
 .pop-sub { color: var(--mute); font-size: 0.85rem; }
 
 @media (max-width: 30rem) {

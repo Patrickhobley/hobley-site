@@ -3,8 +3,8 @@
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
-	buildTracks, minutes, placeBuses, shapeLines, shapePreds, shapeRoute, stopArrivals,
-	type Bus, type LineInfo, type Pred, type Route, type Track, type Dir,
+	buildTracks, minutes, placeBuses, shapeLines, shapePreds, shapeRoute, shapeStopPreds, stopBoard,
+	type Bus, type LineInfo, type Pred, type Route, type StopPred, type Track, type Dir,
 } from '../lib/bus';
 
 const API = 'https://api.tfl.gov.uk';
@@ -50,7 +50,8 @@ let token = 0;
 let pollTimer = 0;
 let tickTimer = 0;
 const markers = new Map<string, { m: L.Marker; bus: Bus }>();
-let openStop: { stopId: string; popup: L.Popup } | null = null;
+// The stop whose popup is open: what is due there on every route, kept fresh while it stays open.
+let openStop: { stopId: string; popup: L.Popup; preds: StopPred[] | null; age0: number; got: number; failed: boolean; html: string; timer: number; fitted?: boolean } | null = null;
 
 const status = $('bus-status');
 const say = (html: string, warn = false) => {
@@ -184,7 +185,7 @@ function clearRoute() {
 	stopLayer.clearLayers();
 	busLayer.clearLayers();
 	markers.clear();
-	openStop = null;
+	closeStop();
 	route = null;
 	tracks = null;
 	live = null;
@@ -200,11 +201,9 @@ function drawRoute(r: Route) {
 	for (const s of Object.values(r.stops)) {
 		bounds.extend([s.lat, s.lon]);
 		const dot = L.circleMarker([s.lat, s.lon], { radius: 4, color: '#1a1400', weight: 1, fillColor: '#f2b632', fillOpacity: 1 });
-		dot.bindPopup(() => {
-			openStop = { stopId: s.id, popup: dot.getPopup()! };
-			return stopHtml(s.id);
-		}, { closeButton: false });
-		dot.on('popupclose', () => (openStop = null));
+		dot.bindPopup('', { closeButton: false, minWidth: 230, maxWidth: 320, className: 'stop-pop', autoPan: false });
+		dot.on('popupopen', (e) => beginStop(s.id, e.popup));
+		dot.on('popupclose', closeStop);
 		dot.addTo(stopLayer);
 	}
 	if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
@@ -212,12 +211,95 @@ function drawRoute(r: Route) {
 
 function stopHtml(stopId: string) {
 	const s = route?.stops[stopId];
-	if (!s || !live) return '';
-	const due = stopArrivals(live.preds, stopId, elapsed());
-	const rows = due.length
-		? `<ul class="pop-list">${due.map((d) => `<li><span>${esc(lineName(route!.id))} to ${esc(d.to || '…')}</span><span>${minutes(d.eta)}</span></li>`).join('')}</ul>`
-		: '<div class="pop-sub">No buses due soon</div>';
-	return `<b>${esc(s.name)}</b>${s.letter ? ` <span class="pop-sub">Stop ${esc(s.letter)}</span>` : ''}${rows}`;
+	if (!s) return '';
+	const head = `<b>${esc(s.name)}</b>${s.letter ? ` <span class="pop-sub">Stop ${esc(s.letter)}</span>` : ''}`;
+	if (!openStop || openStop.stopId !== stopId) return head;
+	if (!openStop.preds) return `${head}<div class="pop-sub">${openStop.failed ? 'Could not load this stop. Trying again…' : 'Loading…'}</div>`;
+	const board = stopBoard(openStop.preds, openStop.age0 + (performance.now() - openStop.got) / 1000);
+	if (!board.length) return `${head}<div class="pop-sub">No buses due soon</div>`;
+	const rows = board
+		.map(
+			(d) =>
+				`<li><button type="button" data-line="${esc(d.line)}"${d.line === route?.id ? ' class="here"' : ''} aria-label="Show route ${esc(d.name)} to ${esc(d.to || 'unknown')}"><span class="pill">${esc(d.name)}</span><span class="to">${esc(d.to || '…')}</span><span class="eta">${minutes(d.eta)}</span></button></li>`,
+		)
+		.join('');
+	return `${head}<ul class="stop-board">${rows}</ul><div class="pop-sub">Tap a bus to follow its route</div>`;
+}
+
+function showStop() {
+	if (!openStop) return;
+	const html = stopHtml(openStop.stopId);
+	if (html !== openStop.html) {
+		openStop.html = html;
+		openStop.popup.setContent(html); // only when the words change, so a tap never lands on a rebuilt button
+	}
+}
+
+async function loadStop(id: string) {
+	try {
+		const { preds, at } = shapeStopPreds(await tfl(`/StopPoint/${id}/Arrivals`));
+		if (!openStop || openStop.stopId !== id) return;
+		const skew = at ? (Date.now() - at) / 1000 : 0;
+		openStop.preds = preds;
+		openStop.age0 = skew > -5 && skew < 90 ? Math.max(0, skew) : 0;
+		openStop.got = performance.now();
+		openStop.failed = false;
+	} catch {
+		if (!openStop || openStop.stopId !== id) return;
+		openStop.failed = true;
+	}
+	const first = !!openStop && !openStop.fitted;
+	showStop();
+	if (first && openStop) {
+		openStop.fitted = true;
+		fitPopup(openStop.popup); // the board is taller than "Loading…", so fit again once it's in
+	}
+}
+
+function beginStop(id: string, popup: L.Popup) {
+	closeStop();
+	openStop = { stopId: id, popup, preds: null, age0: 0, got: 0, failed: false, html: '', timer: 0 };
+	showStop();
+	fitPopup(popup);
+	loadStop(id);
+	openStop.timer = window.setInterval(() => !document.hidden && loadStop(id), POLL_MS);
+	// Tapping a bus on the board switches the map to that bus's route.
+	const el = popup.getElement();
+	if (el && !el.dataset.bound) {
+		el.dataset.bound = '1'; // Leaflet reuses the popup element, so only listen once
+		el.addEventListener('click', (e) => {
+			const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-line]');
+			if (!b) return;
+			map.closePopup();
+			select(b.dataset.line!);
+		});
+	}
+}
+
+// Nudge the map so the stop board sits fully on screen and clear of the search panel.
+function fitPopup(popup: L.Popup) {
+	const el = popup.getElement();
+	if (!el) return;
+	const c = map.getContainer().getBoundingClientRect();
+	const r = el.getBoundingClientRect();
+	const gap = 10;
+	let top = c.top + gap;
+	for (const k of Array.from(document.querySelectorAll<HTMLElement>('.bus-ui > *'))) {
+		const b = k.getBoundingClientRect();
+		if (b.width && b.height && b.right > r.left && b.left < r.right) top = Math.max(top, b.bottom + gap);
+	}
+	if (top + r.height > c.bottom - gap) top = c.top + gap; // no room under the panel, just keep it on screen
+	let dx = 0, dy = 0;
+	if (r.top < top) dy = r.top - top;
+	else if (r.bottom > c.bottom - gap) dy = Math.min(r.bottom - c.bottom + gap, r.top - top);
+	if (r.left < c.left + gap) dx = r.left - c.left - gap;
+	else if (r.right > c.right - gap) dx = r.right - c.right + gap;
+	if (dx || dy) map.panBy([dx, dy]);
+}
+
+function closeStop() {
+	if (openStop) clearInterval(openStop.timer);
+	openStop = null;
 }
 
 function busHtml(b: Bus) {
@@ -266,7 +348,7 @@ function render() {
 			markers.delete(key);
 		}
 	}
-	if (openStop) openStop.popup.setContent(stopHtml(openStop.stopId));
+	showStop();
 	const ago = Math.round((performance.now() - live.got) / 1000);
 	say(
 		`<b>${esc(lineName(route.id))}</b> · ${buses.length} ${buses.length === 1 ? 'bus' : 'buses'} · updated ${ago < 3 ? 'just now' : `${ago}s ago`}` +
