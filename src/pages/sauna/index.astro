@@ -1,11 +1,20 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { saunas, SETTINGS, REGIONS, type Setting } from '../../data/saunas';
+import SocialIcon from '../../components/SocialIcon.astro';
+import { saunas, SETTINGS, REGIONS, type Setting, type Links } from '../../data/saunas';
 import '../../styles/sauna.css';
 
 const settings = Object.entries(SETTINGS) as [Setting, (typeof SETTINGS)[Setting]][];
-const lookUp = (s: string) => `https://www.google.com/search?q=${encodeURIComponent(`${s} sauna`)}`;
 const directions = (s: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s)}`;
+
+// The first link a sauna has becomes its big button: booking, then website, then social.
+const linksFor = ({ book, web, ig, fb }: Links) =>
+	[
+		{ kind: 'book', label: 'Book', main: 'Book a session', href: book },
+		{ kind: 'web', label: 'Website', main: 'Visit website', href: web },
+		{ kind: 'instagram', label: 'Instagram', main: 'See on Instagram', href: ig },
+		{ kind: 'facebook', label: 'Facebook', main: 'See on Facebook', href: fb },
+	].filter((l) => l.href);
 ---
 
 <Base
@@ -15,7 +24,7 @@ const directions = (s: string) => `https://www.google.com/maps/search/?api=1&que
 	<div class="sauna">
 		<header class="sauna-head">
 			<h1>Sauna finder</h1>
-			<p>{saunas.length} saunas across the UK. Find the ones nearest you.</p>
+			<p>{saunas.length} saunas across the UK, with booking and social links. Find the ones nearest you.</p>
 		</header>
 
 		<form class="sauna-search" id="sauna-form" role="search">
@@ -65,21 +74,37 @@ const directions = (s: string) => `https://www.google.com/maps/search/?api=1&que
 								data-lng={s.lng}
 							>
 								<div class="card-top">
-									<h2>{s.name}</h2>
+									<p class="kind">
+										<i aria-hidden="true" />
+										{SETTINGS[s.setting].label}
+									</p>
 									<span class="miles" hidden />
 								</div>
-								<p class="where">{s.place}</p>
-								<p class="kind">{SETTINGS[s.setting].label} · {s.region}</p>
-								{s.note && <p class="note">{s.note}</p>}
-								<p class="acts">
-									<a href={s.url || lookUp(`${s.name} ${s.place}`)} target="_blank" rel="noopener noreferrer">
-										{s.url ? 'Website' : 'Look it up'}
-									</a>
-									<a href={directions(`${s.name}, ${s.place}`)} target="_blank" rel="noopener noreferrer">
-										Directions
-									</a>
-									{s.lat && <button type="button" data-show>Show on map</button>}
+								<h2>{s.name}</h2>
+								<p class="where">
+									{s.place}
+									{s.place !== s.region && <span> · {s.region}</span>}
 								</p>
+								{s.note && <p class="note">{s.note}</p>}
+								<div class="acts">
+									{linksFor(s.links).slice(0, 1).map((l) => (
+										<a class="main" href={l.href} target="_blank" rel="noopener noreferrer">
+											{l.main}
+										</a>
+									))}
+									<div class="row">
+										{linksFor(s.links).slice(1).map((l) => (
+											<a href={l.href} target="_blank" rel="noopener noreferrer">
+												{l.kind === 'instagram' && <SocialIcon name="instagram" />}
+												{l.label}
+											</a>
+										))}
+										<a href={directions(`${s.name}, ${s.place}`)} target="_blank" rel="noopener noreferrer">
+											Directions
+										</a>
+									</div>
+									{s.lat && <button type="button" data-show>Show on map</button>}
+								</div>
 							</li>
 						))
 					}
@@ -91,7 +116,8 @@ const directions = (s: string) => `https://www.google.com/maps/search/?api=1&que
 
 		<div class="sauna-fine">
 			<p>
-				A hand-picked list, checked December 2026, not every sauna in the UK. It draws on the
+				A hand-picked list, updated December 2026, not every sauna in the UK. A sauna is listed only if its own website,
+				booking page or social account turned up, so some good ones are still missing. It draws on the
 				<a href="https://britishsaunasociety.org.uk/directory" target="_blank" rel="noopener noreferrer">British Sauna Society directory</a>,
 				Visit Wales, Living North, Time Out and operators' own pages. Pins and distances are approximate: they mark
 				the town, beach or lake. Many saunas are seasonal or move, so check before you travel.

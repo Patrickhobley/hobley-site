@@ -27,21 +27,33 @@
 #sauna-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.88) saturate(0.7); }
 #sauna-map img { max-width: none; }
 #sauna-map .leaflet-popup-content { font: 0.95rem/1.4 var(--text); color: #17171b; }
-#sauna-map .leaflet-popup-content .acts { display: flex; gap: 0.9rem; margin: 0.35rem 0 0; }
+#sauna-map .leaflet-popup-content .acts, #sauna-map .leaflet-popup-content .row { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; }
+#sauna-map .leaflet-popup-content .acts { margin: 0.4rem 0 0; }
+#sauna-map .leaflet-popup-content .row { display: contents; }
 #sauna-map .leaflet-popup-content a { color: #a93a10; font-weight: 700; }
+#sauna-map .leaflet-popup-content svg { display: none; }
 
 .sauna-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; }
-.sauna-list li { display: flex; flex-direction: column; padding: 0.85rem 1rem 0.8rem; border: 1px solid var(--line); border-top: 6px solid var(--sw); border-radius: 10px; background: var(--paper); }
+.sauna-list li { display: flex; flex-direction: column; padding: 0.9rem 1rem 0.8rem; border: 1px solid var(--line); border-top: 6px solid var(--sw); border-radius: 14px; background: var(--paper); }
 .sauna-list li[hidden] { display: none; }
-.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
-.card-top h2 { margin: 0; color: var(--ink); font-size: 1.15rem; line-height: 1.25; }
-.miles { flex: none; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--line); font: 600 0.75rem var(--display); white-space: nowrap; }
-.sauna-list p { margin: 0.2rem 0 0; line-height: 1.4; }
-.where { font-size: 1rem; }
-.kind { color: var(--mute); font-size: 0.82rem; }
-.note { font-size: 0.95rem; }
-.sauna-list .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.1rem; margin-top: auto; padding-top: 0.6rem; font: 600 0.92rem var(--display); }
-.acts button { padding: 0; border: 0; background: none; color: var(--mute); font: inherit; text-decoration: underline; cursor: pointer; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 1.4rem; }
+.sauna-list .kind { display: flex; align-items: center; gap: 0.4rem; margin: 0; color: var(--mute); font: 700 0.75rem var(--display); letter-spacing: 0.06em; text-transform: uppercase; }
+.kind i { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--sw); }
+.sauna-list h2 { margin: 0.45rem 0 0; color: var(--ink); font-size: 1.3rem; line-height: 1.2; }
+.miles { flex: none; padding: 0.15rem 0.55rem; border-radius: 999px; background: var(--line); font: 600 0.75rem var(--display); white-space: nowrap; }
+.sauna-list p { margin: 0.25rem 0 0; line-height: 1.4; }
+.where { font-size: 0.95rem; color: var(--mute); }
+.sauna-list .note { margin-top: 0.55rem; font-size: 0.95rem; }
+
+/* Buttons sit at the foot of the card so they line up across a row. */
+.sauna-list .acts { display: flex; flex-direction: column; gap: 0.45rem; margin-top: auto; padding-top: 0.8rem; font: 700 0.92rem var(--display); }
+.sauna-list .acts .row { display: flex; gap: 0.45rem; }
+.sauna-list .acts a { display: flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.75rem; padding: 0.4rem 0.5rem; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; }
+.sauna-list .acts .row a { flex: 1 1 0; min-width: 0; }
+.sauna-list .acts a:hover { border-color: var(--ink); }
+.sauna-list .acts a.main { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.sauna-list .acts svg { width: 1.05rem; height: 1.05rem; }
+.acts button { align-self: center; min-height: 2rem; padding: 0 0.5rem; border: 0; background: none; color: var(--mute); font: 600 0.85rem var(--display); text-decoration: underline; cursor: pointer; }
 .sauna-none { color: var(--mute); }
 .sauna-more { display: block; margin: 1rem auto 0; }
 .sauna-fine { max-width: var(--measure); margin-top: 2rem; color: var(--mute); font-size: 0.9rem; line-height: 1.5; }
