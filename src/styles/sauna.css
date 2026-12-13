@@ -51,3 +51,20 @@
 	.sauna-map { order: 2; position: sticky; top: calc(var(--bar-h) + 1rem); }
 	#sauna-map { height: calc(100vh - var(--bar-h) - 2rem); }
 }
+
+/* Phone: keep the controls short so the map is on the first screen. */
+@media (max-width: 40rem) {
+	.sauna { width: min(100% - 2rem, 74rem); padding-top: 1rem; }
+	.sauna-head h1 { font-size: 2.1rem; }
+	.sauna-head p { margin-bottom: 0.8rem; font-size: 0.95rem; }
+	.sauna-tools { flex-wrap: nowrap; }
+	.sauna-tools button { flex: none; }
+	.sauna-tools select { flex: 1; }
+	.sauna-search input, .sauna-search button, .sauna-tools button, .sauna-tools select { min-height: 2.75rem; padding-block: 0.5rem; }
+	/* One swipeable row of kinds instead of three stacked lines. */
+	.sauna-chips { flex-wrap: nowrap; overflow-x: auto; margin: 0.6rem -1rem 0; padding: 0.15rem 1rem; scrollbar-width: none; }
+	.sauna-chips::-webkit-scrollbar { display: none; }
+	.sauna-chips button { flex: none; min-height: 2.25rem; }
+	.sauna-status { margin: 0.55rem 0 0.4rem; }
+	#sauna-map { height: 52svh; }
+}
