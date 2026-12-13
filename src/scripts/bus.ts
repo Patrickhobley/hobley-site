@@ -65,6 +65,7 @@ let meAcc = 0;
 interface Place { name: string; sub: string; lat: number; lon: number }
 let dest: Place | null = null;
 let destRoutes: Nearby[] = [];
+let destLoading = false;
 const ref = () => me ?? dest; // what "towards" means on the map
 const whereWord = () => (me ? 'you' : dest?.name ?? 'you');
 let watchId: number | null = null;
@@ -577,7 +578,7 @@ function paintChips() {
 	const label = $('bus-chips-label');
 	label.textContent = toDest.length
 		? `Routes to ${dest!.name} · running now`
-		: dest
+		: dest && destLoading
 			? `Looking for routes to ${dest.name}…`
 			: near.length
 		? 'Routes near you · running now'
@@ -693,6 +694,7 @@ function onFix(pos: GeolocationPosition) {
 	drawMe();
 	paintLoc();
 	loadNearby();
+	if (dest && (!planFrom || metres(planFrom, me) > 300)) planTrip();
 	if (first) {
 		if (!route) map.setView([me.lat, me.lon], 16);
 		else if (routeBounds && !map.getBounds().contains([me.lat, me.lon])) {
@@ -863,6 +865,7 @@ function drawDest() {
 }
 
 async function loadDest(p: Place) {
+	destLoading = true;
 	try {
 		await linesLoaded;
 		const ask = (radius: number, types: string, modes: string) =>
@@ -885,6 +888,7 @@ async function loadDest(p: Place) {
 	} catch {
 		if (dest === p) locMsg = 'Could not look up routes there just now. Try again.';
 	}
+	if (dest === p) destLoading = false;
 	paintLoc();
 	paintChips();
 }
@@ -911,19 +915,171 @@ function goTo(p: Place) {
 	paintChips();
 	render();
 	loadDest(p);
+	planTrip();
 }
 
 function clearDest() {
 	dest = null;
 	destRoutes = [];
 	locMsg = '';
+	destLoading = false;
 	destLayer.clearLayers();
 	$('bus-dest').hidden = true;
+	clearPlan();
 	paintLoc();
 	paintChips();
 	render();
 }
 $('bus-dest-clear').addEventListener('click', clearDest);
+
+// ---------- Best route (TfL Journey Planner) ----------
+// From where you are to the place you searched for, across buses, the Tube, Overground, DLR, Elizabeth line
+// and National Rail within London. Each step that is a bus or train can be opened on the live map.
+const planBox = $('bus-plan');
+const planLayer = L.layerGroup().addTo(map);
+let planFrom: Here | null = null;
+let planRun = 0;
+let trips: any[] = [];
+let openTrip = -1;
+
+// TfL line colours for the leg tags; buses are red.
+const LINE_COLOUR: Record<string, [string, string]> = {
+	bakerloo: ['#B36305', '#fff'], central: ['#E32017', '#fff'], circle: ['#FFD300', '#111'], district: ['#00782A', '#fff'],
+	'hammersmith-city': ['#F3A9BB', '#111'], jubilee: ['#A0A5A9', '#111'], metropolitan: ['#9B0056', '#fff'], northern: ['#000', '#fff'],
+	piccadilly: ['#003688', '#fff'], victoria: ['#0098D4', '#fff'], 'waterloo-city': ['#95CDBA', '#111'], dlr: ['#00A4A7', '#fff'],
+	elizabeth: ['#6950A1', '#fff'], liberty: ['#61686B', '#fff'], lioness: ['#F1B41C', '#111'], mildmay: ['#437EC1', '#fff'],
+	suffragette: ['#39B97A', '#111'], weaver: ['#972861', '#fff'], windrush: ['#EF4D5E', '#fff'], tram: ['#5FB526', '#111'],
+};
+const legColour = (leg: any): [string, string] => {
+	const id = leg?.routeOptions?.[0]?.lineIdentifier?.id ?? '';
+	const mode = leg?.mode?.id ?? '';
+	return LINE_COLOUR[id] ?? (mode === 'bus' ? ['#DC241F', '#fff'] : mode === 'national-rail' ? ['#1c3f94', '#fff'] : mode === 'river-bus' ? ['#039BE5', '#fff'] : ['#0b2a6f', '#fff']);
+};
+const hhmm = (iso: string) => (iso ? iso.slice(11, 16) : '');
+const isWalk = (leg: any) => leg?.mode?.id === 'walking' || leg?.mode?.id === 'cycle';
+const legName = (leg: any) => {
+	const r = leg?.routeOptions?.[0];
+	const mode = leg?.mode?.id;
+	if (mode === 'national-rail') return r?.name ? `${r.name} train` : 'Train';
+	if (mode === 'bus') return r?.name || 'Bus';
+	return r?.name ? (mode === 'tube' && !/line$/i.test(r.name) ? `${r.name}` : r.name) : leg?.mode?.name ?? 'Transit';
+};
+const attr = (s: string) => esc(s);
+const short = (s: string) => String(s ?? '').replace(/ (Underground|Rail|DLR|Overground|Tram) (Station|Stop)$/i, '');
+
+function clearPlan() {
+	planRun++;
+	trips = [];
+	openTrip = -1;
+	planFrom = null;
+	planLayer.clearLayers();
+	planBox.hidden = true;
+	planBox.innerHTML = '';
+}
+
+function paintPlan(note = '') {
+	planBox.hidden = !dest;
+	if (!dest) return;
+	if (!me) {
+		planBox.innerHTML = `<h2>Best routes to ${esc(dest.name)}</h2><p>Share your location to plan the quickest way there by bus and train.</p><button type="button" class="plan-locate" id="plan-locate">Use my location</button>`;
+		$('plan-locate').addEventListener('click', startLocation);
+		return;
+	}
+	if (note) {
+		planBox.innerHTML = `<h2>Best routes to ${esc(dest.name)}</h2><p>${esc(note)}</p>`;
+		return;
+	}
+	const fastest = Math.min(...trips.map((t) => t.duration ?? 1e9));
+	planBox.innerHTML =
+		`<h2>Best routes to ${esc(dest.name)}</h2>` +
+		trips
+			.map((t, i) => {
+				const legs = (t.legs ?? []) as any[];
+				const tags = legs
+					.map((leg) => {
+						if (isWalk(leg)) return `<span class="leg walk">🚶 ${leg.duration ?? ''}</span>`;
+						const [c, tx] = legColour(leg);
+						return `<span class="leg" style="--c:${c};--t:${tx}">${esc(legName(leg))}</span>`;
+					})
+					.join('<span class="arrow" aria-hidden="true">›</span>');
+				const steps = legs
+					.map((leg) => {
+						const [c] = legColour(leg);
+						const lineId = leg?.routeOptions?.[0]?.lineIdentifier?.id;
+						const canShow = !isWalk(leg) && lineId && lines.some((l) => l.id === lineId);
+						const where = isWalk(leg) ? '' : `<small>From ${esc(short(leg.departurePoint?.commonName ?? ''))}${leg.routeOptions?.[0]?.directions?.[0] ? ` towards ${esc(short(leg.routeOptions[0].directions[0]))}` : ''} · ${leg.duration} min</small>`;
+						return `<li class="${isWalk(leg) ? 'walk' : ''}" style="--c:${isWalk(leg) ? 'var(--slate)' : c}"><time>${hhmm(leg.departureTime)}</time><div>${esc(leg.instruction?.summary ?? legName(leg))}${isWalk(leg) ? ` <small>${leg.duration} min</small>` : where}${canShow ? `<button type="button" data-line="${attr(lineId)}">See it live</button>` : ''}</div></li>`;
+					})
+					.join('');
+				return `<div class="trip${i === openTrip ? ' open' : ''}">
+					<button type="button" data-trip="${i}" aria-expanded="${i === openTrip}">
+						<span class="trip-top"><b>${t.duration} min</b><span>${hhmm(t.startDateTime)} → ${hhmm(t.arrivalDateTime)}</span>${t.duration === fastest ? '<em>Fastest</em>' : ''}</span>
+						<span class="legs">${tags}</span>
+					</button>
+					${i === openTrip ? `<ol class="steps">${steps}<li style="--c:var(--toward)"><time>${hhmm(t.arrivalDateTime)}</time><div>Arrive at ${esc(dest!.name)}</div></li></ol>` : ''}
+				</div>`;
+			})
+			.join('');
+}
+
+function drawTrip(i: number) {
+	planLayer.clearLayers();
+	const t = trips[i];
+	if (!t) return;
+	const all: L.LatLngExpression[] = [];
+	for (const leg of t.legs ?? []) {
+		let pts: [number, number][] = [];
+		try {
+			pts = JSON.parse(leg?.path?.lineString ?? '[]');
+		} catch {}
+		if (!pts.length) continue;
+		all.push(...pts);
+		const [c] = legColour(leg);
+		L.polyline(pts, isWalk(leg) ? { color: '#5b6b8c', weight: 4, dashArray: '2 8', lineCap: 'round', interactive: false } : { color: c, weight: 6, opacity: 0.9, interactive: false }).addTo(planLayer);
+	}
+	if (all.length) map.fitBounds(L.latLngBounds(all as L.LatLngTuple[]), { padding: [50, 50], maxZoom: 16 });
+}
+
+planBox.addEventListener('click', (e) => {
+	const el = e.target as HTMLElement;
+	const live = el.closest<HTMLElement>('button[data-line]');
+	if (live) return select(live.dataset.line!);
+	const head = el.closest<HTMLElement>('button[data-trip]');
+	if (!head) return;
+	const i = Number(head.dataset.trip);
+	openTrip = openTrip === i ? -1 : i;
+	paintPlan();
+	if (openTrip >= 0) drawTrip(openTrip);
+	else planLayer.clearLayers();
+});
+
+async function planTrip() {
+	if (!dest) return;
+	if (!me) return paintPlan();
+	const run = ++planRun;
+	const from = me;
+	const to = dest;
+	planFrom = from;
+	planLayer.clearLayers();
+	openTrip = -1;
+	paintPlan('Finding the quickest routes…');
+	try {
+		const modes = 'bus,tube,overground,dlr,elizabeth-line,national-rail,tram,walking';
+		const data = await tfl(
+			`/Journey/JourneyResults/${from.lat.toFixed(4)},${from.lon.toFixed(4)}/to/${to.lat.toFixed(4)},${to.lon.toFixed(4)}?mode=${modes}&journeyPreference=leasttime`,
+		);
+		if (run !== planRun) return;
+		trips = (Array.isArray(data?.journeys) ? data.journeys : []).slice(0, 4);
+		if (!trips.length) return paintPlan('No routes found. TfL may not cover this trip.');
+		openTrip = 0;
+		paintPlan();
+		drawTrip(0);
+	} catch (err) {
+		if (run !== planRun) return;
+		paintPlan(err instanceof NotFound ? 'No routes found between here and there.' : 'TfL could not plan this just now. Try again in a minute.');
+	}
+}
+
 
 
 locOff.addEventListener('click', () => {
