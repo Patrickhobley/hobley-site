@@ -1,0 +1,107 @@
+---
+import Base from '../../layouts/Base.astro';
+import { saunas, SETTINGS, REGIONS, type Setting } from '../../data/saunas';
+import '../../styles/sauna.css';
+
+const settings = Object.entries(SETTINGS) as [Setting, (typeof SETTINGS)[Setting]][];
+const lookUp = (s: string) => `https://www.google.com/search?q=${encodeURIComponent(`${s} sauna`)}`;
+const directions = (s: string) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s)}`;
+---
+
+<Base
+	title="UK sauna finder"
+	description={`Find a sauna in the UK: ${saunas.length} beach, lakeside, city and countryside saunas, on a map and sorted by what is nearest to you.`}
+>
+	<div class="sauna">
+		<header class="sauna-head">
+			<h1>Sauna finder</h1>
+			<p>{saunas.length} saunas across the UK. Search a town or postcode to see what is nearest.</p>
+		</header>
+
+		<form class="sauna-search" id="sauna-form" role="search">
+			<label class="sr-only" for="sauna-q">Town, postcode or sauna name</label>
+			<input id="sauna-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Town, postcode or name" />
+			<button type="submit">Search</button>
+		</form>
+
+		<div class="sauna-tools">
+			<button type="button" id="sauna-locate">Use my location</button>
+			<label class="sr-only" for="sauna-region">Region</label>
+			<select id="sauna-region">
+				<option value="">All of the UK</option>
+				{REGIONS.map((region) => <option value={region}>{region}</option>)}
+			</select>
+		</div>
+
+		<div class="sauna-chips" role="group" aria-label="Kind of spot">
+			<button type="button" data-setting="" aria-pressed="true">All</button>
+			{
+				settings.map(([key, s]) => (
+					<button type="button" data-setting={key} aria-pressed="false" style={`--sw:${s.colour}`}>
+						<i aria-hidden="true" />
+						{s.label}
+					</button>
+				))
+			}
+		</div>
+
+		<p class="sauna-status" id="sauna-status" role="status">{saunas.length} saunas, A to Z</p>
+
+		<div class="sauna-layout">
+			<div class="sauna-map">
+				<div id="sauna-map" role="application" aria-label="Map of saunas"></div>
+			</div>
+			<div>
+				<ul class="sauna-list" id="sauna-list">
+					{
+						saunas.map((s) => (
+							<li
+								style={`--sw:${SETTINGS[s.setting].colour}`}
+								data-name={s.name}
+								data-place={s.place}
+								data-region={s.region}
+								data-setting={s.setting}
+								data-lat={s.lat}
+								data-lng={s.lng}
+							>
+								<div class="card-top">
+									<h2>{s.name}</h2>
+									<span class="miles" hidden />
+								</div>
+								<p class="where">{s.place}</p>
+								<p class="kind">{SETTINGS[s.setting].label} · {s.region}</p>
+								{s.note && <p class="note">{s.note}</p>}
+								<p class="acts">
+									<a href={s.url || lookUp(`${s.name} ${s.place}`)} target="_blank" rel="noopener noreferrer">
+										{s.url ? 'Website' : 'Look it up'}
+									</a>
+									<a href={directions(`${s.name}, ${s.place}`)} target="_blank" rel="noopener noreferrer">
+										Directions
+									</a>
+									{s.lat && <button type="button" data-show>Show on map</button>}
+								</p>
+							</li>
+						))
+					}
+				</ul>
+				<p class="sauna-none" id="sauna-none" hidden>No saunas match that. Try a town or postcode and press Search.</p>
+				<button type="button" class="sauna-more" id="sauna-more" hidden>Show more</button>
+			</div>
+		</div>
+
+		<div class="sauna-fine">
+			<p>
+				A hand-picked list, checked December 2026, not every sauna in the UK. It draws on the
+				<a href="https://britishsaunasociety.org.uk/directory" target="_blank" rel="noopener noreferrer">British Sauna Society directory</a>,
+				Visit Wales, Living North, Time Out and operators' own pages. Pins and distances are approximate: they mark
+				the town, beach or lake. Many saunas are seasonal or move, so check before you travel.
+			</p>
+			<p>Missing one, or spotted a mistake? <a href="mailto:patrick@hobley.me?subject=Sauna%20finder">Tell me</a>.</p>
+			<p>Your location stays in your browser. A town or postcode you search is sent to postcodes.io to find it. Map © OpenStreetMap contributors.</p>
+		</div>
+	</div>
+</Base>
+
+<script>
+	import '../../scripts/sauna';
+</script>

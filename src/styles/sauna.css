@@ -1,0 +1,53 @@
+/* /sauna: the site's dark swatch look, with one colour per kind of spot. */
+.sauna { width: min(100% - 2 * var(--gutter), 74rem); margin: 0 auto; padding: 1.75rem 0 0; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.sauna-head h1 { font-size: clamp(2.4rem, 9vw, 3.4rem); letter-spacing: -0.03em; margin: 0 0 0.25rem; }
+.sauna-head p { margin: 0 0 1.25rem; color: var(--mute); font-size: 1.05rem; line-height: 1.45; }
+
+.sauna-search { display: flex; gap: 0.5rem; max-width: 34rem; }
+.sauna-search input, .sauna-tools select { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: 1rem var(--text); }
+.sauna-search input { flex: 1; padding: 0.75rem 0.9rem; }
+.sauna-search button, .sauna-tools button, .sauna-more { border: 0; border-radius: 10px; padding: 0.7rem 1.1rem; font: 700 1rem var(--display); cursor: pointer; }
+.sauna-search button { background: var(--accent); color: var(--accent-ink); }
+.sauna-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.sauna-tools button, .sauna-more { background: var(--paper); border: 1px solid var(--line); color: var(--ink); }
+.sauna-tools button:disabled { opacity: 0.6; }
+.sauna-tools select { padding: 0.65rem 0.7rem; }
+
+.sauna-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.9rem; }
+.sauna-chips button { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.8rem; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--ink); font: 600 0.9rem var(--display); cursor: pointer; }
+.sauna-chips i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--sw); }
+.sauna-chips button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--wall); }
+.sauna-status { margin: 0.9rem 0 0.6rem; color: var(--mute); font-size: 0.95rem; }
+
+.sauna-layout { display: grid; gap: 1rem; }
+.sauna-map { min-width: 0; }
+#sauna-map { height: 46vh; min-height: 18rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); z-index: 0; scroll-margin-top: var(--bar-h); }
+/* Darken the standard map tiles to sit with the rest of the site. */
+#sauna-map .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.88) saturate(0.7); }
+#sauna-map img { max-width: none; }
+#sauna-map .leaflet-popup-content { font: 0.95rem/1.4 var(--text); color: #17171b; }
+#sauna-map .leaflet-popup-content .acts { display: flex; gap: 0.9rem; margin: 0.35rem 0 0; }
+#sauna-map .leaflet-popup-content a { color: #a93a10; font-weight: 700; }
+
+.sauna-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; }
+.sauna-list li { display: flex; flex-direction: column; padding: 0.85rem 1rem 0.8rem; border: 1px solid var(--line); border-top: 6px solid var(--sw); border-radius: 10px; background: var(--paper); }
+.sauna-list li[hidden] { display: none; }
+.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.6rem; }
+.card-top h2 { margin: 0; color: var(--ink); font-size: 1.15rem; line-height: 1.25; }
+.miles { flex: none; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--line); font: 600 0.75rem var(--display); white-space: nowrap; }
+.sauna-list p { margin: 0.2rem 0 0; line-height: 1.4; }
+.where { font-size: 1rem; }
+.kind { color: var(--mute); font-size: 0.82rem; }
+.note { font-size: 0.95rem; }
+.sauna-list .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 1.1rem; margin-top: auto; padding-top: 0.6rem; font: 600 0.92rem var(--display); }
+.acts button { padding: 0; border: 0; background: none; color: var(--mute); font: inherit; text-decoration: underline; cursor: pointer; }
+.sauna-none { color: var(--mute); }
+.sauna-more { display: block; margin: 1rem auto 0; }
+.sauna-fine { max-width: var(--measure); margin-top: 2rem; color: var(--mute); font-size: 0.9rem; line-height: 1.5; }
+
+@media (min-width: 60rem) {
+	.sauna-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+	.sauna-map { order: 2; position: sticky; top: calc(var(--bar-h) + 1rem); }
+	#sauna-map { height: calc(100vh - var(--bar-h) - 2rem); }
+}
