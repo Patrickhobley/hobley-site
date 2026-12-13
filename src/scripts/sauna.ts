@@ -1,75 +1,150 @@
-// /sauna: filter the server-rendered list, sort it by distance, and keep the map in step.
+// /sauna: a map app. The saunas are rendered on the server as a list in a sheet (a side panel on wide
+// screens); this reads them from the page and drives the map, the search box and the filters.
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-const PAGE = 24;
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const list = $<HTMLUListElement>('sauna-list');
-const input = $<HTMLInputElement>('sauna-q');
-const region = $<HTMLSelectElement>('sauna-region');
-const status = $('sauna-status');
-const more = $<HTMLButtonElement>('sauna-more');
-const none = $('sauna-none');
-const locate = $<HTMLButtonElement>('sauna-locate');
-const chips = [...document.querySelectorAll<HTMLButtonElement>('.sauna-chips button')];
-
-const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
 type Point = { lat: number; lng: number };
-type Origin = Point & { label: string; typed: boolean };
+type Origin = Point & { label: string; sub?: string; you?: boolean };
+type Size = 'peek' | 'half' | 'full';
 
-const map = L.map('sauna-map', { preferCanvas: true }).setView([54.6, -3.6], 5);
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const plain = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const app = $('sauna-app');
+const ui = $('sauna-ui');
+const sheet = $('sauna-sheet');
+const sheetTop = $('sheet-top');
+const body = $('sheet-body');
+const list = $<HTMLUListElement>('sauna-list');
+const input = $<HTMLInputElement>('bus-q');
+const options = $('bus-list');
+const region = $<HTMLSelectElement>('sauna-region');
+const locate = $<HTMLButtonElement>('sauna-locate');
+const nearChip = $('sauna-near');
+const msg = $('sauna-msg');
+const kinds = [...document.querySelectorAll<HTMLButtonElement>('#sauna-kinds button')];
+const wide = matchMedia('(min-width: 60rem)');
+const UK = L.latLngBounds([50, -6.2], [58.6, 1.8]);
+
+const map = L.map('map', { zoomControl: false, minZoom: 4, zoomSnap: 0.5 });
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+map.attributionControl.setPrefix(false);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-	maxZoom: 18,
-	attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+	maxZoom: 19,
+	attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
 }).addTo(map);
 const layer = L.layerGroup().addTo(map);
-let you: L.CircleMarker | undefined;
+let you: L.Marker | undefined;
 
 const items = [...list.children].map((el) => {
 	const card = el as HTMLLIElement;
 	const d = card.dataset;
 	const name = d.name!;
 	const place = d.place!;
-	const point: Point | null = d.lat ? { lat: Number(d.lat), lng: Number(d.lng) } : null;
-	let marker: L.CircleMarker | undefined;
-	if (point) {
-		const popup = document.createElement('div');
-		const title = document.createElement('b');
-		title.textContent = name;
-		const where = document.createElement('div');
-		where.textContent = place;
-		const links = card.querySelector('.acts')!.cloneNode(true) as HTMLElement;
-		links.querySelector('button')?.remove();
-		popup.append(title, where, links);
-		marker = L.circleMarker([point.lat, point.lng], {
-			radius: 8,
-			color: '#fff',
-			weight: 2,
-			fillColor: card.style.getPropertyValue('--sw'),
-			fillOpacity: 1,
-		}).bindPopup(popup);
-	}
 	return {
 		card,
 		name,
-		point,
-		marker,
+		place,
+		slug: plain(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+		colour: card.style.getPropertyValue('--sw'),
 		setting: d.setting!,
 		region: d.region!,
+		point: d.lat ? ({ lat: Number(d.lat), lng: Number(d.lng) } as Point) : null,
+		marker: undefined as L.Marker | undefined,
 		miles: Infinity,
 		text: plain(`${name} ${place} ${d.region}`),
 		plainName: plain(name),
 		plainPlace: plain(place),
 	};
 });
+type Item = (typeof items)[number];
+
+const pin = (item: Item, on: boolean) =>
+	L.divIcon({
+		className: `s-pin${on ? ' on' : ''}`,
+		html: `<b style="background:${item.colour}"></b>${on ? `<span>${esc(item.name)}</span>` : ''}`,
+		iconSize: on ? [32, 32] : [22, 22],
+		iconAnchor: on ? [16, 16] : [11, 11],
+	});
+for (const item of items) {
+	if (!item.point) continue;
+	item.marker = L.marker(item.point, { icon: pin(item, false), title: item.name, alt: item.name, riseOnHover: true });
+	item.marker.on('click', () => select(item));
+}
 
 let setting = '';
 let query = '';
 let origin: Origin | null = null;
-let shown = PAGE;
 let matches = items;
+let selected: Item | null = null;
+let size: Size = 'peek';
 
+// ---------- The sheet ----------
+function heights() {
+	const room = app.clientHeight - (ui.offsetTop + ui.offsetHeight) - 8;
+	return { peek: Math.min(190, room), half: Math.min(Math.round(app.clientHeight * 0.52), room), full: room };
+}
+function sheetHeight() {
+	if (wide.matches) return 0;
+	const h = heights();
+	// An open sauna is as tall as it needs to be.
+	return selected ? Math.min(sheetTop.offsetHeight + selected.card.offsetHeight + 16, h.full) : h[size];
+}
+function layout() {
+	app.style.setProperty('--ui-h', `${ui.offsetTop + ui.offsetHeight + 8}px`);
+	const px = sheetHeight();
+	sheet.style.height = wide.matches ? '' : `${px}px`;
+	app.style.setProperty('--sheet-h', `${Math.min(px, heights().half)}px`);
+}
+// The part of the map not covered by the search controls and the list.
+function padding() {
+	return wide.matches
+		? { topLeft: L.point(ui.offsetLeft + ui.offsetWidth + 40, 40), bottomRight: L.point(40, 40) }
+		: { topLeft: L.point(24, ui.offsetTop + ui.offsetHeight + 16), bottomRight: L.point(24, Math.min(sheetHeight(), heights().half) + 16) };
+}
+
+let drag: { y: number; h: number; moved: boolean } | null = null;
+const nextSize: Record<Size, Size> = { peek: 'half', half: 'full', full: 'peek' };
+function grow() {
+	if (selected) return;
+	size = nextSize[size];
+	layout();
+}
+sheetTop.addEventListener('pointerdown', (e) => {
+	if (wide.matches || (e.target as Element).closest('.sheet-back')) return;
+	drag = { y: e.clientY, h: sheet.offsetHeight, moved: false };
+	sheetTop.setPointerCapture(e.pointerId);
+});
+sheetTop.addEventListener('pointermove', (e) => {
+	if (!drag) return;
+	const dy = drag.y - e.clientY;
+	if (Math.abs(dy) > 6) drag.moved = true;
+	if (!drag.moved) return;
+	sheet.classList.add('dragging');
+	sheet.style.height = `${Math.max(90, Math.min(drag.h + dy, heights().full))}px`;
+});
+function endDrag() {
+	if (!drag) return;
+	const { h, moved } = drag;
+	drag = null;
+	sheet.classList.remove('dragging');
+	if (!moved) return grow();
+	const now = sheet.offsetHeight;
+	if (selected) {
+		if (now < h - 60) close(); // swiped an open sauna away
+		return layout();
+	}
+	const all = heights();
+	size = (['peek', 'half', 'full'] as Size[]).sort((a, b) => Math.abs(all[a] - now) - Math.abs(all[b] - now))[0];
+	layout();
+}
+sheetTop.addEventListener('pointerup', endDrag);
+sheetTop.addEventListener('pointercancel', endDrag);
+// Keyboard users get a click with no pointer behind it.
+$('sheet-grab').addEventListener('click', (e) => e.detail === 0 && grow());
+
+// ---------- Filtering ----------
 function milesBetween(a: Point, b: Point) {
 	const rad = Math.PI / 180;
 	const dLat = (b.lat - a.lat) * rad;
@@ -78,68 +153,138 @@ function milesBetween(a: Point, b: Point) {
 	return 7918 * Math.asin(Math.sqrt(h));
 }
 
-function draw() {
-	matches.forEach((item, i) => (item.card.hidden = i >= shown));
-	more.hidden = matches.length <= shown;
-	more.textContent = `Show more (${matches.length - shown} left)`;
-}
-
 function fit() {
+	const { topLeft, bottomRight } = padding();
 	const pinned = matches.filter((m) => m.point);
+	let bounds = UK;
+	let maxZoom = 11;
 	if (origin) {
-		const near = pinned.slice(0, 6).map((m) => [m.point!.lat, m.point!.lng] as [number, number]);
-		map.fitBounds(L.latLngBounds([[origin.lat, origin.lng], ...near]), { padding: [30, 30], maxZoom: 12 });
+		bounds = L.latLngBounds([origin, ...pinned.slice(0, 5).map((m) => m.point!)]);
+		maxZoom = 12;
 	} else if ((query || setting || region.value) && pinned.length) {
-		map.fitBounds(L.latLngBounds(pinned.map((m) => [m.point!.lat, m.point!.lng] as [number, number])), {
-			padding: [30, 30],
-			maxZoom: 11,
-		});
-	} else {
-		map.setView([54.6, -3.6], 5);
+		bounds = L.latLngBounds(pinned.map((m) => m.point!));
 	}
+	map.fitBounds(bounds, { paddingTopLeft: topLeft, paddingBottomRight: bottomRight, maxZoom, animate: false });
 }
 
 function update() {
-	const words = plain(query).split(/\s+/).filter(Boolean);
+	if (selected) {
+		deselect();
+		history.replaceState(null, '', location.pathname);
+	}
 	for (const item of items) item.miles = origin && item.point ? milesBetween(origin, item.point) : Infinity;
-	const ordered = origin ? [...items].sort((a, b) => a.miles - b.miles) : items;
+	const ordered = origin ? [...items].sort((a, b) => (a.miles === b.miles ? 0 : a.miles - b.miles)) : items;
 	const inFilters = ordered.filter((m) => (!setting || m.setting === setting) && (!region.value || m.region === region.value));
 	// The exact phrase wins; otherwise every word has to appear somewhere.
-	const phrase = words.join(' ');
-	const exact = inFilters.filter((m) => m.text.includes(phrase));
+	const words = plain(query).split(/\s+/).filter(Boolean);
+	const exact = inFilters.filter((m) => m.text.includes(words.join(' ')));
 	matches = exact.length ? exact : inFilters.filter((m) => words.every((w) => m.text.includes(w)));
 
 	const fragment = document.createDocumentFragment();
 	for (const item of ordered) {
-		item.card.hidden = true;
+		item.card.hidden = !matches.includes(item);
 		const miles = item.card.querySelector<HTMLElement>('.miles')!;
-		miles.hidden = item.miles === Infinity;
 		const n = Math.round(item.miles);
-		miles.textContent = item.miles === Infinity ? '' : item.miles < 1 ? 'under 1 mile' : `about ${n} ${n === 1 ? 'mile' : 'miles'}`;
+		miles.hidden = item.miles === Infinity;
+		miles.textContent = item.miles === Infinity ? '' : item.miles < 1 ? '<1 mile' : `${n} ${n === 1 ? 'mile' : 'miles'}`;
 		fragment.append(item.card);
 	}
 	list.append(fragment);
+	body.scrollTop = 0;
 
 	layer.clearLayers();
 	for (const item of matches) item.marker?.addTo(layer);
 	you?.remove();
 	if (origin) {
-		you = L.circleMarker([origin.lat, origin.lng], { radius: 9, color: '#fff', weight: 4, fillColor: '#7768ae', fillOpacity: 1 })
-			.bindTooltip(origin.label)
-			.addTo(map);
+		you = L.marker(origin, {
+			icon: L.divIcon({ className: 'you-pin', html: `<b></b><span>${esc(origin.you ? 'You' : origin.label)}</span>`, iconSize: [18, 18], iconAnchor: [9, 9] }),
+			interactive: false,
+			keyboard: false,
+		}).addTo(map);
 	}
 
-	const count = `${matches.length} ${matches.length === 1 ? 'sauna' : 'saunas'}`;
-	status.textContent = origin ? `${count}, nearest to ${origin.label} first` : `${count}, A to Z`;
-	none.hidden = matches.length > 0;
-	shown = PAGE;
-	draw();
+	$('sauna-count').textContent = `${matches.length} ${matches.length === 1 ? 'sauna' : 'saunas'}`;
+	$('sauna-order').textContent = origin ? 'nearest first' : 'A to Z';
+	$('sauna-none').hidden = matches.length > 0;
+	nearChip.hidden = !(origin || query);
+	$('sauna-near-text').textContent = origin ? `Near ${origin.you ? 'you' : origin.label}` : `Matching “${query}”`;
+	layout();
 	fit();
 }
 
+// ---------- One sauna ----------
+function unpin(item: Item) {
+	item.marker?.setIcon(pin(item, false)).setZIndexOffset(0);
+	if (!matches.includes(item)) item.marker?.remove();
+}
+
+function select(item: Item, record = true) {
+	if (selected && selected !== item) unpin(selected);
+	selected = item;
+	closeOptions();
+	input.blur();
+	say('');
+	for (const other of items) other.card.classList.toggle('sel', other === item);
+	item.card.hidden = false;
+	sheet.classList.add('detail');
+	body.scrollTop = 0;
+	item.marker?.addTo(layer).setIcon(pin(item, true)).setZIndexOffset(1000);
+	layout();
+	if (item.point) {
+		// Put the pin in the middle of the map you can still see.
+		const zoom = Math.max(map.getZoom(), 12);
+		const { topLeft, bottomRight } = padding();
+		const centre = map.project(item.point, zoom).subtract(topLeft.subtract(bottomRight).divideBy(2));
+		map.setView(map.unproject(centre, zoom), zoom);
+	}
+	if (record) {
+		// So the phone's back button closes the sauna, and its link can be shared.
+		const url = `#${item.slug}`;
+		if (history.state?.sauna) history.replaceState({ sauna: true }, '', url);
+		else history.pushState({ sauna: true }, '', url);
+	}
+}
+
+function deselect() {
+	const was = selected;
+	if (!was) return;
+	selected = null;
+	sheet.classList.remove('detail');
+	was.card.classList.remove('sel');
+	was.card.hidden = !matches.includes(was);
+	unpin(was);
+	layout();
+}
+
+function close() {
+	if (history.state?.sauna) return history.back();
+	deselect();
+	history.replaceState(null, '', location.pathname);
+}
+
+const fromHash = () => items.find((i) => i.slug === location.hash.slice(1));
+addEventListener('popstate', () => {
+	const item = fromHash();
+	if (item) select(item, false);
+	else deselect();
+});
+list.addEventListener('click', (e) => {
+	const target = e.target as Element;
+	if (target.closest('a')) return;
+	const item = items.find((i) => i.card === target.closest('li'));
+	if (item && item !== selected) select(item);
+});
+$('sheet-back').addEventListener('click', close);
+map.on('click', () => selected && close());
+
+// ---------- Search ----------
 const FULL_POSTCODE = /^[a-z]{1,2}\d[a-z\d]?\s*\d[a-z]{2}$/i;
 const OUTCODE = /^[a-z]{1,2}\d[a-z\d]?$/i;
-const looksLikePostcode = (s: string) => /^[a-z]{1,2}\d/i.test(s);
+
+function say(text: string) {
+	msg.textContent = text;
+	msg.hidden = !text;
+}
 
 async function api(path: string) {
 	const res = await fetch(`https://api.postcodes.io${path}`);
@@ -148,124 +293,230 @@ async function api(path: string) {
 	return (await res.json()).result;
 }
 
+async function placesCalled(q: string): Promise<Origin[]> {
+	const found: any[] = (await api(`/places?limit=20&q=${encodeURIComponent(q)}`)) ?? [];
+	// Several places share a name: take an exact match, biggest kind first.
+	const rank = (p: any) => (plain(p.name_1) === plain(q) ? 0 : 10) + (p.local_type === 'City' ? 0 : p.local_type === 'Town' ? 1 : 2);
+	return found
+		.sort((a, b) => rank(a) - rank(b))
+		.map((p) => ({ lat: p.latitude, lng: p.longitude, label: p.name_1, sub: p.county_unitary || p.region || p.country }));
+}
+
 async function geocode(q: string): Promise<Origin | null> {
 	if (FULL_POSTCODE.test(q) || OUTCODE.test(q)) {
 		const kind = FULL_POSTCODE.test(q) ? 'postcodes' : 'outcodes';
 		const r = await api(`/${kind}/${encodeURIComponent(q.replace(/\s+/g, ''))}`);
-		return r?.latitude ? { lat: r.latitude, lng: r.longitude, label: q.toUpperCase(), typed: true } : null;
+		return r?.latitude ? { lat: r.latitude, lng: r.longitude, label: q.toUpperCase() } : null;
 	}
-	const found: any[] = (await api(`/places?limit=20&q=${encodeURIComponent(q)}`)) ?? [];
-	// Several places share a name: take an exact match, biggest kind first.
-	const rank = (p: any) =>
-		(plain(p.name_1) === plain(q) ? 0 : 10) + (p.local_type === 'City' ? 0 : p.local_type === 'Town' ? 1 : 2);
-	const best = found.sort((a, b) => rank(a) - rank(b))[0];
-	if (!best) return null;
-	const area = best.county_unitary || best.region || best.country;
-	return { lat: best.latitude, lng: best.longitude, label: area && area !== best.name_1 ? `${best.name_1}, ${area}` : best.name_1, typed: true };
+	return (await placesCalled(q))[0] ?? null;
 }
 
-let search = 0;
+let ticket = 0;
+let timer = 0;
+let choices: (() => void)[] = [];
+let active = -1;
 
-$<HTMLFormElement>('sauna-form').addEventListener('submit', async (e) => {
-	e.preventDefault();
-	const q = input.value.trim();
-	const ticket = ++search;
-	input.blur();
-	if (!q) {
-		query = '';
-		origin = null;
-		return update();
-	}
-	// A sauna's name is looked up in the list; anything else is treated as somewhere to search near.
-	const p = plain(q);
-	const isName = items.some((m) => m.plainName.includes(p)) && !items.some((m) => m.plainPlace.includes(p));
-	if (isName) {
-		query = q;
-		origin = null;
-		return update();
-	}
-	status.textContent = 'Searching…';
-	try {
-		const place = await geocode(q);
-		if (ticket !== search) return;
-		if (place) {
-			origin = place;
-			query = '';
-			return update();
+function closeOptions() {
+	clearTimeout(timer);
+	options.hidden = true;
+	input.setAttribute('aria-expanded', 'false');
+	input.removeAttribute('aria-activedescendant');
+	active = -1;
+}
+
+function paintOptions(saunaHits: Item[], places: Origin[]) {
+	options.replaceChildren();
+	choices = [];
+	active = -1;
+	const head = (text: string) => {
+		const li = document.createElement('li');
+		li.className = 'head';
+		li.setAttribute('role', 'presentation');
+		li.textContent = text;
+		options.append(li);
+	};
+	const add = (title: string, sub: string, pick: () => void) => {
+		const li = document.createElement('li');
+		li.id = `sauna-opt-${choices.length}`;
+		li.setAttribute('role', 'option');
+		li.setAttribute('aria-selected', 'false');
+		li.innerHTML = `<b>${esc(title)}</b><span>${esc(sub)}</span>`;
+		li.addEventListener('mousedown', (e) => (e.preventDefault(), pick()));
+		options.append(li);
+		choices.push(pick);
+	};
+	const addSaunas = () => {
+		if (saunaHits.length) head('Saunas');
+		for (const s of saunaHits) add(s.name, s.place, () => ((input.value = ''), select(s)));
+	};
+	const addPlaces = () => {
+		if (places.length) head('Places');
+		for (const p of places) add(p.label, p.sub ?? '', () => goNear(p));
+	};
+	// A town typed in full goes above the saunas that happen to be in it.
+	const townFirst = places[0] && plain(places[0].label) === plain(input.value.trim());
+	if (townFirst) (addPlaces(), addSaunas());
+	else (addSaunas(), addPlaces());
+	options.hidden = !choices.length;
+	input.setAttribute('aria-expanded', String(!!choices.length));
+}
+
+function suggest() {
+	const text = input.value.trim();
+	const mine = ++ticket;
+	say('');
+	closeOptions();
+	if (text.length < 2) return;
+	const words = plain(text).split(/\s+/);
+	const hits = items.filter((i) => words.every((w) => i.text.includes(w))).slice(0, 5);
+	if (/^[a-z]{1,2}\d/i.test(text)) {
+		const whole = FULL_POSTCODE.test(text) || OUTCODE.test(text);
+		paintOptions(hits, []);
+		if (whole) {
+			options.replaceChildren();
+			const li = document.createElement('li');
+			li.setAttribute('role', 'option');
+			li.innerHTML = `<b>${esc(text.toUpperCase())}</b><span>Saunas near this postcode</span>`;
+			li.addEventListener('mousedown', (e) => (e.preventDefault(), submit()));
+			options.append(li);
+			options.hidden = false;
 		}
-		query = q;
-		origin = null;
-		update();
-		if (!matches.length) status.textContent = `Could not find “${q}”. Check the spelling or try a postcode.`;
-	} catch {
-		if (ticket !== search) return;
-		query = looksLikePostcode(q) ? '' : q;
-		origin = null;
-		update();
-		status.textContent = 'Place search is not responding. Try again in a moment.';
+		return;
 	}
-});
+	paintOptions(hits, []);
+	timer = window.setTimeout(async () => {
+		try {
+			const places = (await placesCalled(text)).slice(0, 4);
+			if (mine === ticket) paintOptions(hits, places);
+		} catch {
+			/* the saunas are still listed; pressing Search reports the problem */
+		}
+	}, 300);
+}
 
-input.addEventListener('input', () => {
-	search++;
-	const q = input.value.trim();
-	if (origin?.typed) origin = null;
-	query = looksLikePostcode(q) ? '' : q;
+function goNear(place: Origin) {
+	ticket++;
+	closeOptions();
+	input.value = '';
+	input.blur();
+	origin = place;
+	query = '';
+	region.value = '';
+	if (size === 'peek') size = 'half';
 	update();
-	if (looksLikePostcode(q)) status.textContent = 'Press Search to find saunas near that postcode.';
-});
+}
 
-region.addEventListener('change', () => {
-	// Picking a region clears a place searched elsewhere, so the map moves to the region.
-	if (origin?.typed) {
-		origin = null;
+function filterBy(text: string) {
+	query = text;
+	origin = null;
+	if (size === 'peek') size = 'half';
+	update();
+}
+
+async function submit() {
+	const text = input.value.trim();
+	const mine = ++ticket;
+	closeOptions();
+	input.blur();
+	say('');
+	if (!text) return filterBy('');
+	// A sauna's name is looked up in the list; anything else is treated as somewhere to search near.
+	const p = plain(text);
+	const named = items.filter((m) => m.plainName.includes(p));
+	if (named.length && !items.some((m) => m.plainPlace.includes(p))) {
+		if (named.length > 1) return filterBy(text);
 		input.value = '';
+		return select(named[0]);
 	}
+	try {
+		const place = await geocode(text);
+		if (mine !== ticket) return;
+		if (place) return goNear(place);
+		filterBy(text);
+		if (!matches.length) say(`Could not find “${text}”. Try a town or postcode.`);
+	} catch {
+		if (mine === ticket) say('Place search is not responding. Try again in a moment.');
+	}
+}
+
+input.addEventListener('input', suggest);
+input.addEventListener('blur', () => setTimeout(() => document.activeElement !== input && (options.hidden = true), 150));
+input.addEventListener('focus', () => {
+	if (choices.length && input.value.trim().length > 1) options.hidden = false;
+});
+input.addEventListener('keydown', (e) => {
+	const rows = [...options.querySelectorAll<HTMLElement>('[role="option"]')];
+	if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) {
+		e.preventDefault();
+		options.hidden = false;
+		active = (active + (e.key === 'ArrowDown' ? 1 : active < 0 ? 0 : -1) + rows.length) % rows.length;
+		rows.forEach((row, i) => row.setAttribute('aria-selected', String(i === active)));
+		input.setAttribute('aria-activedescendant', rows[active].id);
+	} else if (e.key === 'Enter') {
+		e.preventDefault();
+		if (active >= 0 && !options.hidden && choices[active]) choices[active]();
+		else submit();
+	} else if (e.key === 'Escape') {
+		closeOptions();
+	}
+});
+
+// ---------- Controls ----------
+region.addEventListener('change', () => {
+	// Picking a region clears a searched place, so the map moves to the region.
+	origin = null;
+	query = '';
+	input.value = '';
 	update();
 });
 
-for (const chip of chips) {
-	chip.addEventListener('click', () => {
-		setting = chip.dataset.setting!;
-		for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+for (const button of kinds) {
+	button.addEventListener('click', () => {
+		setting = button.dataset.setting!;
+		for (const b of kinds) b.setAttribute('aria-pressed', String(b === button));
 		update();
 	});
 }
 
+$('sauna-near-clear').addEventListener('click', () => {
+	ticket++;
+	origin = null;
+	query = '';
+	input.value = '';
+	update();
+});
+
 locate.addEventListener('click', () => {
-	if (!('geolocation' in navigator)) return void (status.textContent = 'This browser cannot share your location.');
+	if (!('geolocation' in navigator)) return say('This browser cannot share your location.');
+	const text = $('sauna-locate-text');
+	const done = () => ((locate.disabled = false), (text.textContent = 'Near me'));
 	locate.disabled = true;
-	status.textContent = 'Finding you…';
+	text.textContent = 'Finding you…';
+	say('');
 	navigator.geolocation.getCurrentPosition(
 		({ coords }) => {
-			locate.disabled = false;
-			search++;
-			origin = { lat: coords.latitude, lng: coords.longitude, label: 'you', typed: false };
-			query = '';
-			input.value = '';
-			region.value = '';
-			update();
+			done();
+			goNear({ lat: coords.latitude, lng: coords.longitude, label: 'you', you: true });
 		},
 		() => {
-			locate.disabled = false;
-			status.textContent = 'Could not get your location. Type a town or postcode instead.';
+			done();
+			say('Could not get your location. Type a town or postcode instead.');
 		},
 		{ timeout: 10000, maximumAge: 300000 },
 	);
 });
 
-list.addEventListener('click', (e) => {
-	const button = (e.target as HTMLElement).closest('[data-show]');
-	const item = button && items.find((m) => m.card.contains(button));
-	if (!item?.marker) return;
-	map.setView(item.marker.getLatLng(), 12, { animate: false });
-	item.marker.openPopup();
-	$('sauna-map').scrollIntoView({ block: 'center' });
+addEventListener('resize', layout);
+wide.addEventListener('change', () => {
+	layout();
+	fit();
 });
+new ResizeObserver(layout).observe(ui);
 
-more.addEventListener('click', () => {
-	shown += PAGE;
-	draw();
-});
-
+const start = fromHash();
+history.replaceState(null, '', location.pathname + location.hash);
 update();
+if (start) {
+	history.replaceState(null, '', `#${start.slug}`);
+	select(start, false);
+}
