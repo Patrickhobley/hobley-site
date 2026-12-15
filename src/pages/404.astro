@@ -10,7 +10,7 @@ import Base from '../layouts/Base.astro';
 </Base>
 
 <script is:inline>
-	// Send /VCO (any capitals) to the photo page.
-	if (/^\/vco(\/|$)/i.test(location.pathname) && location.pathname !== location.pathname.toLowerCase())
+	// Send /VCO and /Real (any capitals) to their lower-case pages.
+	if (/^\/(vco|real)(\/|$)/i.test(location.pathname) && location.pathname !== location.pathname.toLowerCase())
 		location.replace(location.pathname.toLowerCase() + location.search);
 </script>

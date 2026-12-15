@@ -1,0 +1,25 @@
+---
+import Base from '../../layouts/Base.astro';
+import '../../styles/real.css';
+---
+
+<Base
+	title="Real"
+	description="Live UK train times with the full calling pattern, and a notebook for mystery shops."
+	noindex
+	footer={false}
+>
+	<link slot="head" rel="manifest" href="/real/manifest.webmanifest" />
+	<link slot="head" rel="apple-touch-icon" href="/real/icon-192.png" />
+	<meta slot="head" name="apple-mobile-web-app-capable" content="yes" />
+	<meta slot="head" name="mobile-web-app-capable" content="yes" />
+	<meta slot="head" name="apple-mobile-web-app-title" content="Real" />
+
+	<div id="real" class="real">
+		<noscript><p class="rl-empty">Real needs JavaScript switched on.</p></noscript>
+	</div>
+</Base>
+
+<script>
+	import '../../scripts/real/main';
+</script>
