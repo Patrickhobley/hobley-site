@@ -1,8 +1,8 @@
 ---
-// The sauna finder is a full-screen map app. It shares the bus map's look (bus.css), so the two match.
+// The sauna finder is a full-screen map app. It shares the bus map's navy and white (bus.css), so the two match.
 import Base from '../../layouts/Base.astro';
-import SocialIcon from '../../components/SocialIcon.astro';
-import { saunas, SETTINGS, REGIONS, type Setting, type Links } from '../../data/saunas';
+import SaunaIcon from '../../components/SaunaIcon.astro';
+import { saunas, SETTINGS, REGIONS, FEATURES, type Setting, type Feature, type Links } from '../../data/saunas';
 import '../../styles/bus.css';
 import '../../styles/sauna.css';
 
@@ -12,11 +12,15 @@ const directions = (s: string) => `https://www.google.com/maps/search/?api=1&que
 
 const linksFor = ({ book, web, ig, fb }: Links) =>
 	[
-		{ kind: 'book', label: 'Book', href: book },
-		{ kind: 'web', label: 'Website', href: web },
-		{ kind: 'instagram', label: 'Instagram', href: ig },
-		{ kind: 'facebook', label: 'Facebook', href: fb },
-	].filter((l) => l.href);
+		{ kind: 'book', icon: 'book', label: 'Book', href: book },
+		{ kind: 'web', icon: 'web', label: 'Website', href: web },
+		{ kind: 'ig', icon: 'instagram', label: 'Instagram', href: ig },
+		{ kind: 'fb', icon: 'facebook', label: 'Facebook', href: fb },
+	].filter((l) => l.href) as { kind: string; icon: 'book' | 'web' | 'instagram' | 'facebook'; label: string; href: string }[];
+
+// Only offer a filter that at least one sauna can pass.
+const featureKeys = (Object.keys(FEATURES) as Feature[]).filter((key) => saunas.some((s) => s.tags.includes(key)));
+const hasBooking = saunas.some((s) => s.links.book);
 ---
 
 <Base
@@ -35,122 +39,188 @@ const linksFor = ({ book, web, ig, fb }: Links) =>
 	<section class="bus sauna-app" id="sauna-app" aria-label="UK sauna finder">
 		<div id="map" role="application" aria-label="Map of saunas"></div>
 
-		<div class="bus-ui" id="sauna-ui">
-			<h1 class="sr-only">UK sauna finder</h1>
-			<div class="bus-search">
-				<label class="sr-only" for="bus-q">Town, postcode or sauna name</label>
-				<input
-					id="bus-q"
-					type="search"
-					role="combobox"
-					aria-expanded="false"
-					aria-controls="bus-list"
-					aria-autocomplete="list"
-					autocomplete="off"
-					autocapitalize="off"
-					spellcheck="false"
-					enterkeyhint="search"
-					placeholder="Town, postcode or sauna"
-				/>
-				<ul id="bus-list" role="listbox" hidden></ul>
-			</div>
-			<div class="bus-modes" id="sauna-kinds" role="group" aria-label="Kind of spot">
-				<button type="button" data-setting="" aria-pressed="true">All</button>
-				{
-					settings.map((key) => (
-						<button type="button" data-setting={key} aria-pressed="false" aria-label={SETTINGS[key].label}>
-							<i aria-hidden="true" style={`background:${SETTINGS[key].colour}`} />
-							{short[key]}
-						</button>
-					))
-				}
-			</div>
-			<div class="bus-row">
-				<button type="button" class="bus-locate" id="sauna-locate">
-					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-						<circle cx="12" cy="12" r="4" fill="currentColor" />
-						<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2" />
-						<path d="M12 1v4M12 19v4M1 12h4M19 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-					</svg>
-					<span id="sauna-locate-text">Near me</span>
-				</button>
-				<label class="sr-only" for="sauna-region">Region</label>
-				<select class="bus-locate sauna-region" id="sauna-region">
-					<option value="">All of the UK</option>
-					{REGIONS.map((region) => <option value={region}>{region}</option>)}
-				</select>
-			</div>
-			<p class="bus-dest" id="sauna-near" hidden>
-				<span id="sauna-near-text"></span><button type="button" id="sauna-near-clear" aria-label="Clear search">×</button>
-			</p>
-			<p class="bus-legend warn" id="sauna-msg" role="status" hidden></p>
-		</div>
+		<div class="s-panel" id="sauna-panel">
+			<div class="s-ui" id="sauna-ui">
+				<h1 class="sr-only">UK sauna finder</h1>
+				<div class="s-search">
+					<span class="s-search-icon"><SaunaIcon name="search" /></span>
+					<label class="sr-only" for="s-q">Town, postcode or sauna name</label>
+					<input
+						id="s-q"
+						type="search"
+						role="combobox"
+						aria-expanded="false"
+						aria-controls="s-options"
+						aria-autocomplete="list"
+						autocomplete="off"
+						autocapitalize="off"
+						spellcheck="false"
+						enterkeyhint="search"
+						placeholder="Town, postcode or sauna"
+					/>
+					<button type="button" class="s-clear" id="s-clear" aria-label="Clear the search box" hidden>
+						<SaunaIcon name="close" />
+					</button>
+					<button type="button" class="s-tune" id="s-filter-btn" aria-expanded="false" aria-controls="s-filters" aria-label="Filters" title="Filters">
+						<SaunaIcon name="filter" />
+						<b id="s-filter-n" hidden></b>
+					</button>
+					<button type="button" class="s-locate" id="sauna-locate" aria-label="Saunas near me" title="Saunas near me">
+						<SaunaIcon name="locate" />
+					</button>
+					<ul id="s-options" role="listbox" hidden></ul>
+				</div>
 
-		<div class="sheet" id="sauna-sheet">
-			<div class="sheet-top" id="sheet-top">
-				<button type="button" class="grab" id="sheet-grab" aria-label="Make the list bigger or smaller"></button>
-				<button type="button" class="sheet-back" id="sheet-back">‹ All saunas</button>
-				<p class="sheet-count" role="status"><b id="sauna-count">{saunas.length} saunas</b> <span id="sauna-order">A to Z</span></p>
-			</div>
-			<div class="sheet-body" id="sheet-body">
-				<ul class="sauna-list" id="sauna-list">
+				<div class="s-chips" id="sauna-kinds" role="group" aria-label="Filters">
+					<button type="button" data-setting="" aria-pressed="true">All</button>
 					{
-						saunas.map((s) => (
-							<li
-								style={`--sw:${SETTINGS[s.setting].colour}`}
-								data-name={s.name}
-								data-place={s.place}
-								data-region={s.region}
-								data-setting={s.setting}
-								data-lat={s.lat}
-								data-lng={s.lng}
-							>
-								<div class="s-head">
-									<i class="s-dot" aria-hidden="true" />
-									<h2>
-										<button type="button">{s.name}</button>
-									</h2>
-									<span class="miles" hidden />
-								</div>
-								<p class="s-where">{s.place}</p>
-								<p class="s-more">
-									{SETTINGS[s.setting].label} · {s.region}
-								</p>
-								{s.note && <p class="s-more s-note">{s.note}</p>}
-								<div class="acts">
-									{linksFor(s.links).map((l) => (
-										<a class={l.kind} href={l.href} target="_blank" rel="noopener noreferrer">
-											{l.kind === 'instagram' && <SocialIcon name="instagram" />}
-											{l.label}
-										</a>
-									))}
-									<a href={directions(`${s.name}, ${s.place}`)} target="_blank" rel="noopener noreferrer">
-										Directions
-									</a>
-								</div>
-							</li>
+						settings.map((key) => (
+							<button type="button" data-setting={key} aria-pressed="false" aria-label={SETTINGS[key].label}>
+								<i aria-hidden="true" style={`background:${SETTINGS[key].colour}`} />
+								{short[key]}
+							</button>
 						))
 					}
-				</ul>
-				<p class="sauna-none" id="sauna-none" hidden>No saunas match that. Try a town or postcode.</p>
-				<details class="sauna-about">
-					<summary>About this map</summary>
-					<p>
-						A hand-picked list, updated December 2026, not every sauna in the UK. A sauna is listed only if its own
-						website, booking page or social account turned up, so some good ones are still missing. It draws on the
-						<a href="https://britishsaunasociety.org.uk/directory" target="_blank" rel="noopener noreferrer">British Sauna Society directory</a>,
-						Visit Wales, Living North, Time Out and operators' own pages.
-					</p>
-					<p>
-						Pins and distances are approximate: they mark the town, beach or lake. Many saunas are seasonal or move,
-						so check before you travel.
-					</p>
-					<p>Missing one, or spotted a mistake? <a href="mailto:patrick@hobley.me?subject=Sauna%20finder">Tell me</a>.</p>
-					<p>
-						Your location stays in your browser. What you type in the search box is sent to postcodes.io to find the
-						place. Map © OpenStreetMap contributors.
-					</p>
-				</details>
+				</div>
+
+				<div class="s-filters" id="s-filters" hidden>
+					<label class="s-field">
+						<span>Region</span>
+						<select id="sauna-region">
+							<option value="">All of the UK</option>
+							{REGIONS.map((region) => <option value={region}>{region}</option>)}
+						</select>
+					</label>
+					<div class="s-field">
+						<span id="s-only-label">Only show</span>
+						<div class="s-toggles" id="s-toggles" role="group" aria-labelledby="s-only-label">
+							{hasBooking && (
+								<button type="button" data-feature="book" aria-pressed="false">
+									Book online
+								</button>
+							)}
+							{
+								featureKeys.map((key) => (
+									<button type="button" data-feature={key} aria-pressed="false">
+										{FEATURES[key].label}
+									</button>
+								))
+							}
+							<button type="button" data-feature="saved" aria-pressed="false">
+								<SaunaIcon name="heart" />
+								Saved<b id="s-saved-n" hidden></b>
+							</button>
+						</div>
+					</div>
+					<div class="s-filter-foot">
+						<button type="button" class="s-reset" id="s-reset">Clear filters</button>
+						<button type="button" class="s-done" id="s-done">Done</button>
+					</div>
+				</div>
+
+				<p class="s-place" id="sauna-near" hidden>
+					<span id="sauna-near-text"></span><button type="button" id="sauna-near-clear" aria-label="Clear search">×</button>
+				</p>
+				<p class="s-msg" id="sauna-msg" role="status" hidden></p>
+			</div>
+
+			<div class="sheet" id="sauna-sheet">
+				<div class="sheet-top" id="sheet-top">
+					<button type="button" class="grab" id="sheet-grab" aria-label="Make the list bigger or smaller"></button>
+					<button type="button" class="sheet-back" id="sheet-back">‹ All saunas</button>
+					<p class="sheet-count" role="status"><b id="sauna-count">{saunas.length} saunas</b> <span id="sauna-order">A to Z</span></p>
+				</div>
+				<div class="sheet-body" id="sheet-body">
+					<ul class="sauna-list" id="sauna-list">
+						{
+							saunas.map((s) => {
+								const label = SETTINGS[s.setting].label;
+								const tags = s.tags.map((key) => FEATURES[key].label);
+								return (
+									<li
+										style={`--sw:${SETTINGS[s.setting].colour}`}
+										data-slug={s.slug}
+										data-name={s.name}
+										data-place={s.place}
+										data-region={s.region}
+										data-setting={s.setting}
+										data-lat={s.lat}
+										data-lng={s.lng}
+										data-tags={[...s.tags, ...(s.links.book ? ['book'] : [])].join(' ')}
+									>
+										<div class="s-head">
+											<h2>
+												<button type="button">{s.name}</button>
+											</h2>
+											<span class="miles" hidden />
+											<button type="button" class="s-save" aria-pressed="false" aria-label={`Save ${s.name}`}>
+												<SaunaIcon name="heart" />
+											</button>
+										</div>
+										<p class="s-where">
+											{s.place} · {s.region}
+										</p>
+										<p class="s-meta">
+											<i class="s-dot" aria-hidden="true" />
+											<span class="m-list">{[label, ...tags.slice(0, 2)].join(' · ')}</span>
+											<span class="m-kind">{label}</span>
+										</p>
+										{s.note && <p class="s-note">{s.note}</p>}
+										{tags.length > 0 && (
+											<ul class="s-tags" aria-label="Features">
+												{tags.map((t) => <li>{t}</li>)}
+											</ul>
+										)}
+										{!s.lat && <p class="s-note s-nopin">No fixed spot, so it is not pinned on the map.</p>}
+										<div class="acts">
+											{linksFor(s.links).map((l) => (
+												<a class={`act ${l.kind}`} href={l.href} target="_blank" rel="noopener noreferrer" aria-label={`${l.label}: ${s.name}`}>
+													<SaunaIcon name={l.icon} />
+													<span>{l.label}</span>
+												</a>
+											))}
+											<a class="act dir" href={directions(`${s.name}, ${s.place}`)} target="_blank" rel="noopener noreferrer" aria-label={`Directions to ${s.name}`}>
+												<SaunaIcon name="directions" />
+												<span>Directions</span>
+											</a>
+											<button type="button" class="act share" aria-label={`Share ${s.name}`}>
+												<SaunaIcon name="share" />
+												<span>Share</span>
+											</button>
+										</div>
+										<div class="s-nearby" hidden />
+										<a class="s-report" href={`mailto:patrick@hobley.me?subject=${encodeURIComponent(`Sauna finder: ${s.name}`)}`}>
+											Wrong or out of date? Tell me
+										</a>
+									</li>
+								);
+							})
+						}
+					</ul>
+					<div class="sauna-none" id="sauna-none" hidden>
+						<p>No saunas match that.</p>
+						<button type="button" id="sauna-none-reset">Clear filters and search</button>
+					</div>
+					<details class="sauna-about">
+						<summary>About this map</summary>
+						<p>
+							A hand-picked list, updated December 2026, not every sauna in the UK. A sauna is listed only if its own
+							website, booking page or social account turned up, so some good ones are still missing. It draws on the
+							<a href="https://britishsaunasociety.org.uk/directory" target="_blank" rel="noopener noreferrer">British Sauna Society directory</a>,
+							Visit Wales, Living North, Time Out and operators' own pages.
+						</p>
+						<p>
+							Features such as cold water or wood-fired come from each sauna's own description, so a sauna without the tag
+							may still have it. Pins and distances are approximate: they mark the town, beach or lake. Many saunas are
+							seasonal or move, so check before you travel.
+						</p>
+						<p>Missing one, or spotted a mistake? <a href="mailto:patrick@hobley.me?subject=Sauna%20finder">Tell me</a>.</p>
+						<p>
+							Saved saunas stay on this device. Your location stays in your browser. What you type in the search box is
+							sent to postcodes.io to find the place. Map © OpenStreetMap contributors.
+						</p>
+					</details>
+				</div>
 			</div>
 		</div>
 		<noscript><p class="bus-noscript">The sauna map needs JavaScript.</p></noscript>

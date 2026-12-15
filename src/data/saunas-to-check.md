@@ -39,7 +39,6 @@ No website, booking page or social account was seen for these. Add one and they 
 - Savu Sauna
 - Steampunk Sauna
 - Folkestone Sea Sauna
-- Sea Scrub Sauna Folkestone
 - Sea Scrub Sauna Faversham
 - Haeckels Community Sauna
 - Ember Pop Up Sauna
@@ -67,7 +66,6 @@ No website, booking page or social account was seen for these. Add one and they 
 - Jurassic Saunas
 - The Somewhere Sauna
 - South West Saunas
-- Devon Community Sauna
 - Devon Sauna Hub
 - BAKE Saunas
 - Suvi Sauna St Agnes
@@ -127,7 +125,6 @@ No website, booking page or social account was seen for these. Add one and they 
 - Arisaig Sauna
 - Black House Sauna
 - Cedar Hus
-- Cellardyke Seaside Sauna
 - Fire & Steam Sauna
 - Foxlake Sauna
 - Island Sauna Shack
@@ -150,7 +147,6 @@ No website, booking page or social account was seen for these. Add one and they 
 ### Wales
 
 - Aberpoeth's Nordic Experience
-- Sauna Môr
 - Logi Saunas
 - niku-naku sauna
 - Tân a Rhew

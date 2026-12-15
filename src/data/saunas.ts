@@ -8,6 +8,7 @@
 // lat/lng 0 = no fixed spot (listed, but not pinned)
 
 export type Setting = 's' | 'w' | 't' | 'c';
+export type Feature = 'cold' | 'wood' | 'float' | 'mobile' | 'community';
 export type Links = { book?: string; web?: string; ig?: string; fb?: string };
 type Row = [string, string, Setting, number, number, Links, string?];
 
@@ -17,6 +18,7 @@ const banya = { web: 'https://gobanya.co.uk' };
 const saltwater = { web: 'https://www.thesaltwatersauna.com' };
 const sawnaBach = { web: 'https://www.saunawales.co.uk/' };
 const lunaHut = { web: 'https://www.lunahutsauna.co.uk/' };
+const devonCommunity = { web: 'https://www.devoncommunitysauna.co.uk/' };
 
 const regions: Record<string, Row[]> = {
 	London: [
@@ -49,7 +51,8 @@ const regions: Record<string, Row[]> = {
 		['Rewild Sauna', 'Bracklesham Bay', 's', 50.762, -0.862, { ig: ig('rewild.sauna') }],
 		['Sea Scrub Sauna Margate', 'Margate', 's', 51.388, 1.378, { web: 'https://www.seascrubsauna.co.uk/margate' }],
 		['Sea Scrub Sauna Whitstable', 'Whitstable', 's', 51.362, 1.025, { web: 'https://seascrubsauna.co.uk/' }],
-		['Peoplecareplanetcare community sauna', 'Walpole Bay, Margate', 's', 51.391, 1.397, { ig: ig('peoplecareplanetcaresauna') }],
+		['Sea Scrub Sauna Folkestone', 'Harbour Arm, Folkestone', 's', 51.077, 1.185, { book: 'https://seascrubsauna.co.uk/folkestone/', web: 'https://seascrubsauna.co.uk/' }],
+		['Dulcie community sauna', 'Walpole Bay, Margate', 's', 51.391, 1.397, { ig: ig('peoplecareplanetcaresauna') }, 'Volunteer-run community sauna, free to use. Previously People Care Planet Care.'],
 		['Rebels', 'Dover', 's', 51.124, 1.317, { ig: ig('rebels_dover') }],
 		['Slomo (Slow Motion Sauna)', 'Freshwater Bay, Isle of Wight', 's', 50.669, -1.51, { web: 'https://slomo.me' }, 'Wood-fired saunas, ice baths and cold plunges.'],
 		['Andark Lake sauna', 'near Southampton', 'w', 50.88, -1.29, { web: 'https://andarklake.co.uk/sauna' }],
@@ -63,6 +66,8 @@ const regions: Record<string, Row[]> = {
 		['Studland Sauna Hut', 'Studland', 's', 50.643, -1.945, { ig: ig('studlandsaunahut') }],
 		['The Island Sauna', 'Portland', 's', 50.562, -2.44, { ig: ig('the_islandsauna') }],
 		['Seaside Sauna Haus', 'Seatown Beach', 's', 50.722, -2.822, { web: 'http://seasidesaunahaus.co.uk' }],
+		['Devon Community Sauna Teignmouth', 'Teignmouth seafront', 's', 50.547, -3.493, devonCommunity, 'Not-for-profit community sauna.'],
+		['Devon Community Sauna Exmouth', 'Sideshore, Exmouth', 's', 50.613, -3.413, devonCommunity, 'Not-for-profit community sauna.'],
 		['Shoreline Sauna', 'Lyme Regis', 's', 50.724, -2.935, { ig: ig('shorelinesauna') }],
 		['Hálogi', 'Brixham', 's', 50.396, -3.515, { web: 'https://halogico.com' }],
 		['Sea Sauna Saunton', 'Saunton, north Devon', 's', 51.118, -4.22, { web: 'https://www.seasauna.co.uk/', ig: ig('seasauna') }],
@@ -114,6 +119,7 @@ const regions: Record<string, Row[]> = {
 		['Braan Sauna', 'The Taybank, Dunkeld', 'w', 56.565, -3.586, { web: 'https://www.thetaybank.co.uk/sauna' }],
 		['Elie Seaside Sauna', 'Elie Harbour, Fife', 's', 56.186, -2.817, { book: 'https://www.elieseasidesauna.com/shore-sauna/', web: 'https://www.elieseasidesauna.com/' }],
 		['St Andrews Seaside Sauna', 'St Andrews', 's', 56.343, -2.802, { web: 'https://standrewsseasidesauna.com/' }],
+		['Cellardyke Seaside Sauna', 'Cellardyke Harbour, Fife', 's', 56.227, -2.69, { book: 'https://cellardykeseasidesauna.com/book/', web: 'https://www.cellardykeseasidesauna.com/', ig: ig('cellardykeseasidesauna'), fb: 'https://www.facebook.com/share/14Ves12quQ/' }],
 		['Seaway Sauna', 'Monifieth', 's', 56.479, -2.817, { web: 'https://seawaysauna.co.uk/' }],
 		['Largo Castaway Sauna', 'Lower Largo', 's', 56.213, -2.937, { web: 'https://largocastawaysauna.co.uk/' }],
 		['Escape Sauna', 'North Berwick', 's', 56.058, -2.72, { web: 'https://escapesauna.co.uk/' }],
@@ -142,6 +148,7 @@ const regions: Record<string, Row[]> = {
 		['Y Sawna', "Keeper's Pond, Blaenavon", 'w', 51.79, -3.11, { web: 'https://www.sawna.co.uk' }],
 		['Wildwater Sauna', 'North Pembrokeshire (moves around)', 's', 52.015, -4.905, { web: 'https://www.wildwatersauna.com/' }, 'Mobile sauna that moves between beaches.'],
 		['Sawna Llosgi', 'Llangrannog', 's', 52.16, -4.47, { book: 'https://www.sawnallosgi.co.uk/book-a-sauna' }],
+		['Sauna Môr', 'Aberdaron, Llŷn Peninsula', 's', 52.804, -4.712, { book: 'https://www.saunamor.co.uk/book', web: 'https://www.saunamor.co.uk', ig: ig('Sauna_mor'), fb: 'https://www.facebook.com/p/Sauna-M%C3%B4r-61560709349057/' }],
 		['Sawna Criccieth', 'Criccieth', 's', 52.919, -4.233, { ig: ig('sawnacricciethsauna') }],
 		['Sawna Bach Porth Tyn Tywyn', 'near Rhosneigr, Anglesey', 's', 53.215, -4.505, sawnaBach, 'Wood-fired, shared or private sessions.'],
 		['Sawna Bach Llyn Padarn', 'Llanberis', 'w', 53.122, -4.117, sawnaBach, 'Wood-fired, shared or private sessions.'],
@@ -164,15 +171,37 @@ export const SETTINGS: Record<Setting, { label: string; colour: string }> = {
 
 export const REGIONS = Object.keys(regions);
 
+// Features are only what a sauna's own note says, so a missing tag means "not listed", not "not there".
+export const FEATURES: Record<Feature, { label: string; test: RegExp }> = {
+	cold: { label: 'Cold water', test: /plunge|ice bath|cold dip|cold drench|swimming pond|wild swimming|lake dip|sea dip|natural pond/i },
+	wood: { label: 'Wood-fired', test: /wood-fired|wood fired/i },
+	float: { label: 'Floating', test: /floating/i },
+	mobile: { label: 'Moves around', test: /moves around|mobile|on wheels|roaming/i },
+	community: { label: 'Community', test: /community|not-for-profit/i },
+};
+
+const slugOf = (name: string) =>
+	name
+		.normalize('NFD')
+		.replace(/[\u0300-\u036f]/g, '')
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, '-')
+		.replace(/^-|-$/g, '');
+
 export const saunas = REGIONS.flatMap((region) =>
-	regions[region].map(([name, place, setting, lat, lng, links, note]) => ({
-		name,
-		place,
-		region,
-		setting,
-		lat: lat || null,
-		lng: lat ? lng : null,
-		links,
-		note: note || '',
-	})),
+	regions[region].map(([name, place, setting, lat, lng, links, note]) => {
+		const text = `${name} ${note ?? ''}`;
+		return {
+			name,
+			slug: slugOf(name),
+			place,
+			region,
+			setting,
+			lat: lat || null,
+			lng: lat ? lng : null,
+			links,
+			note: note || '',
+			tags: (Object.keys(FEATURES) as Feature[]).filter((key) => FEATURES[key].test.test(text)),
+		};
+	}),
 ).sort((a, b) => a.name.localeCompare(b.name));
