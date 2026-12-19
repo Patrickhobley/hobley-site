@@ -252,3 +252,55 @@ p {
 	* { transition: none !important; scroll-behavior: auto !important; }
 	.link-button:hover, .social-icon:hover { transform: none; }
 }
+
+/* Hub pages (/other and /clients): swatch cards in a grid */
+.hub {
+	width: min(100% - 2 * var(--gutter), 60rem);
+	margin: 0 auto;
+	padding: clamp(2rem, 7vw, 3.5rem) 0 1rem;
+}
+.hub-head { margin-bottom: 1.5rem; }
+.hub-head h1 { font-size: clamp(2.6rem, 9vw, 3.8rem); letter-spacing: -0.03em; color: var(--ink); margin-bottom: 0.3rem; }
+.hub-head p { color: var(--mute); margin: 0 0 0.4rem; }
+.hub-group { margin-top: 2.25rem; }
+.hub-grid {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+	gap: 0.9rem;
+}
+.hub-grid li { display: flex; }
+.hub-card {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 0.35rem;
+	padding: 3.4rem 1rem 0.9rem;
+	border-radius: 10px;
+	border: 1px solid var(--line);
+	background: linear-gradient(var(--sw, var(--accent)) 0 2.6rem, var(--paper) 2.6rem);
+	color: var(--ink);
+	text-decoration: none;
+	box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+	transition: transform 0.15s ease-out, box-shadow 0.15s, border-color 0.15s;
+}
+.hub-card:hover { color: var(--ink); transform: translateY(-3px); border-color: var(--sw, var(--accent)); box-shadow: 0 10px 26px rgb(0 0 0 / 0.55); }
+.hub-title { font-family: var(--display); font-weight: 600; font-size: 1.2rem; line-height: 1.2; }
+.hub-about { color: var(--mute); font-size: 1rem; line-height: 1.45; flex: 1; }
+.hub-url { font-size: 0.8rem; letter-spacing: 0.04em; color: var(--mute); opacity: 0.8; margin-top: 0.3rem; }
+.hub-foot { margin-top: 2rem; color: var(--mute); font-size: 1rem; }
+.hub-btn {
+	display: inline-block;
+	padding: 0.7rem 1.4rem;
+	border-radius: 999px;
+	background: var(--sw, var(--accent));
+	color: var(--accent-ink);
+	font-family: var(--display);
+	font-weight: 700;
+	text-decoration: none;
+}
+.hub-btn:hover { color: var(--accent-ink); filter: brightness(1.1); }
+.client .hub-head h1 { color: var(--sw, var(--ink)); }
+@media (prefers-reduced-motion: reduce) { .hub-card:hover { transform: none; } }

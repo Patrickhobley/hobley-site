@@ -11,6 +11,6 @@ import Base from '../layouts/Base.astro';
 
 <script is:inline>
 	// Send /VCO and /Real (any capitals) to their lower-case pages.
-	if (/^\/(vco|real)(\/|$)/i.test(location.pathname) && location.pathname !== location.pathname.toLowerCase())
+	if (/^\/(vco|real|clients|other)(\/|$)/i.test(location.pathname) && location.pathname !== location.pathname.toLowerCase())
 		location.replace(location.pathname.toLowerCase() + location.search);
 </script>

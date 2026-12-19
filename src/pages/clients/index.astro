@@ -1,0 +1,27 @@
+---
+import Base from '../../layouts/Base.astro';
+import { clients, clientUrl } from '../../data/clients';
+---
+
+<Base title="Clients" description="Client photo and video pages by Patrick Hobley." noindex>
+	<section class="hub">
+		<header class="hub-head">
+			<h1>Clients</h1>
+			<p>Each client gets their own page to view and download their photos and videos.</p>
+		</header>
+
+		<ul class="hub-grid">
+			{clients.map((c) => (
+				<li>
+					<a class="hub-card" href={clientUrl(c)} style={`--sw:${c.colour ?? 'var(--accent)'}`}>
+						<span class="hub-title">{c.name}</span>
+						<span class="hub-about">{c.job}</span>
+						<span class="hub-url">hobley.me{clientUrl(c)}{c.year && ` · ${c.year}`}</span>
+					</a>
+				</li>
+			))}
+		</ul>
+
+		<p class="hub-foot"><a href="/clients/send">Send a page to a client</a></p>
+	</section>
+</Base>

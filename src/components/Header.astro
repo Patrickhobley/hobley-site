@@ -1,5 +1,5 @@
 ---
-// Top bar on every page: the "hobley" logo (home) and a Gallery link.
+// Top bar on every page: the "hobley" logo (home) and the Gallery and Other links.
 const here = Astro.url.pathname;
 ---
 
@@ -8,6 +8,7 @@ const here = Astro.url.pathname;
 		<a class="g-mark" href="/" aria-label="hobley, go to the home page">hobley</a>
 		<nav class="bar-nav" aria-label="Main">
 			<a href="/gallery/" aria-current={here.startsWith('/gallery') ? 'page' : undefined}>Gallery</a>
+			<a href="/other" aria-current={here.startsWith('/other') ? 'page' : undefined}>Other</a>
 		</nav>
 	</div>
 </header>

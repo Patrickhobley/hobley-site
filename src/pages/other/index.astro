@@ -1,0 +1,32 @@
+---
+import Base from '../../layouts/Base.astro';
+import { toolGroups } from '../../data/tools';
+
+const count = toolGroups.reduce((n, g) => n + g.items.length, 0);
+---
+
+<Base title="Other" description="Every sub-site and tool built on hobley.me: client pages, stream tools, live bus and train maps, a sauna finder and more.">
+	<section class="hub">
+		<header class="hub-head">
+			<h1>Other</h1>
+			<p>Everything else built on hobley.me. {count} sites and tools.</p>
+		</header>
+
+		{toolGroups.map((group) => (
+			<section class="hub-group" style={`--sw:${group.colour}`}>
+				<h2 class="group-title">{group.title}</h2>
+				<ul class="hub-grid">
+					{group.items.map((item) => (
+						<li>
+							<a class="hub-card" href={item.url}>
+								<span class="hub-title">{item.title}</span>
+								<span class="hub-about">{item.about}</span>
+								<span class="hub-url">hobley.me{item.url.replace(/\/$/, '')}</span>
+							</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		))}
+	</section>
+</Base>

@@ -1,0 +1,32 @@
+---
+// The standard client page, used by every client without a hand-built page.
+import Base from '../../layouts/Base.astro';
+import { clients } from '../../data/clients';
+
+export function getStaticPaths() {
+	return clients.filter((c) => !c.page).map((client) => ({ params: { slug: client.slug }, props: { client } }));
+}
+const { client } = Astro.props;
+---
+
+<Base title={`${client.name} photos`} description={`Download your photos from Patrick Hobley.`} scene={false} noindex>
+	<section class="hub client" style={`--sw:${client.colour ?? 'var(--accent)'}`}>
+		<header class="hub-head">
+			<p class="group-title">{client.year ? `Client · ${client.year}` : 'Client'}</p>
+			<h1>{client.name}</h1>
+			<p id="hello">Your files are ready.</p>
+			<p>{client.job}</p>
+		</header>
+		{client.drive ? (
+			<p><a class="hub-btn" href={client.drive} target="_blank" rel="noopener">Open your photo folder</a></p>
+		) : (
+			<p>Your files are on their way. I'll send you a message when they're ready.</p>
+		)}
+		<p class="hub-foot">Photos by Patrick Hobley · <a href="mailto:patrick@hobley.me">patrick@hobley.me</a></p>
+	</section>
+</Base>
+
+<script>
+	const name = (new URLSearchParams(location.search).get('for') || '').trim().slice(0, 60);
+	if (name) document.getElementById('hello')!.textContent = `Hi ${name}, your files are ready.`;
+</script>

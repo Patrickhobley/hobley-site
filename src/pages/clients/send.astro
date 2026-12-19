@@ -1,14 +1,21 @@
 ---
 import Base from '../../layouts/Base.astro';
+import { clients, clientUrl } from '../../data/clients';
+const options = clients.map((c) => ({ name: c.name, url: clientUrl(c) }));
 ---
 
-<Base title="Send VCO photos" description="Send a client their photo download page." scene={false} noindex bare>
+<Base title="Send to client" description="Send a client their photo download page." scene={false} noindex bare>
 	<section class="send">
 		<h1>Send to client</h1>
 		<form id="f">
+			<label>Client page
+				<select id="page">
+					{options.map((o) => <option value={o.url}>{o.name}</option>)}
+				</select>
+			</label>
 			<label>Client name <input id="name" autocomplete="off" /></label>
 			<label>Client email <input id="email" type="email" autocomplete="off" /></label>
-			<label>Different Drive folder link (leave empty for VCO) <input id="drive" type="url" autocomplete="off" /></label>
+			<label>Different Drive folder link (VCO page only, leave empty normally) <input id="drive" type="url" autocomplete="off" /></label>
 			<label>Message <textarea id="msg" rows="7"></textarea></label>
 		</form>
 		<p id="warn" role="status"></p>
@@ -19,6 +26,7 @@ import Base from '../../layouts/Base.astro';
 			<button type="button" id="link">Copy link</button>
 			<a id="preview" target="_blank" rel="noopener">Preview client page</a>
 		</p>
+		<p><a href="/clients">All clients</a></p>
 	</section>
 </Base>
 
@@ -26,13 +34,16 @@ import Base from '../../layouts/Base.astro';
 	const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
 	let edited = false;
 	let url = '';
+	let subject = 'Your photos';
 	function update() {
 		const name = $('name').value.trim();
 		const drive = $('drive').value.trim();
 		const id = drive.match(/folders\/([\w-]{20,80})/)?.[1];
 		const bad = drive !== '' && !id;
 		$('warn').textContent = bad ? "That isn't a Drive folder link, so nothing can be sent yet." : '';
-		const u = new URL('/vco', location.origin);
+		const sel = $<HTMLSelectElement>('page');
+		const u = new URL(sel.value, location.origin);
+		subject = `Your ${sel.selectedOptions[0]?.textContent ?? ''} photos`;
 		if (name) u.searchParams.set('for', name);
 		if (id) u.searchParams.set('folder', id);
 		url = u.href;
@@ -43,7 +54,7 @@ import Base from '../../layouts/Base.astro';
 	}
 	// A hand-edited message is kept, with the link swapped in if it changes.
 	function message() {
-		return $<HTMLTextAreaElement>('msg').value.replace(/https?:\/\/\S+\/vco(\?\S*)?/g, url);
+		return $<HTMLTextAreaElement>('msg').value.split(/\s+/).reduce((text, word) => (word.startsWith(location.origin + '/') ? text.replace(word, url) : text), $<HTMLTextAreaElement>('msg').value);
 	}
 	$<HTMLFormElement>('f').addEventListener('submit', (e) => e.preventDefault());
 	$<HTMLFormElement>('f').addEventListener('input', (e) => {
@@ -51,7 +62,7 @@ import Base from '../../layouts/Base.astro';
 		else update();
 	});
 	$('mail').onclick = () => {
-		location.href = `mailto:${encodeURIComponent($('email').value.trim()).replace('%40', '@')}?subject=${encodeURIComponent('Your VCO photos')}&body=${encodeURIComponent(message())}`;
+		location.href = `mailto:${encodeURIComponent($('email').value.trim()).replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message())}`;
 	};
 	$('wa').onclick = () => window.open(`https://wa.me/?text=${encodeURIComponent(message())}`, '_blank', 'noopener');
 	const copy = async (text: string) => {
@@ -71,7 +82,7 @@ import Base from '../../layouts/Base.astro';
 	.send { max-width: var(--measure); margin: 0 auto; padding: 2rem var(--gutter); }
 	h1 { font-family: var(--display); }
 	label { display: block; margin-bottom: 1rem; }
-	input, textarea { display: block; width: 100%; font: inherit; padding: 0.6rem; border-radius: 8px; border: 0; background: var(--paper); color: var(--ink-on-paper); }
+	input, textarea, select { display: block; width: 100%; font: inherit; padding: 0.6rem; border-radius: 8px; border: 0; background: var(--paper); color: var(--ink-on-paper); }
 	.row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; }
 	button { font: inherit; font-weight: 800; padding: 0.6rem 1.2rem; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; }
 	button:disabled { opacity: 0.4; cursor: default; }
